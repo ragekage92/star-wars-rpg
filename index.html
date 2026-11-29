@@ -19,21 +19,491 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 <div id="pg" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.92);color:#fff;padding:14px 16px;border-radius:12px;min-width:320px;max-width:92vw;max-height:78vh;overflow:auto;font-size:14px;z-index:20"></div>
 <div id="bb" style="display:none;position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);width:240px;background:rgba(0,0,0,.6);border-radius:6px;padding:4px 6px;color:#fff;font-size:12px;text-align:center">Fallen Jedi - Trial Master<div style="height:8px;background:#400;margin-top:3px"><div id="bf" style="height:8px;background:#a3c;width:100%"></div></div></div>
 <div class="t" id="m" style="bottom:auto;top:calc(env(safe-area-inset-top,0px) + 140px);font-size:18px;font-weight:bold"></div>
-<div class="t">Move: WASD / Left stick · Look: drag mouse / Right stick · Jump: Space / A · Sprint: Shift / LT · Saber: F / X · Force push: E / Y · Saber throw: Q / LB · Lightning: Z / RT · Dash: V / B · Interact: R or Enter / RB · Mute: M · Skills: T · Items: I · Journal: J · Sneak: C · Combo: tap F (3 hits), air or sprint + F for special strikes</div>
+<div class="t">Move: WASD / Left stick · Look: drag mouse / Right stick · Jump: Space / A · Sprint: Shift / LT · Saber: F / X · Force push: E / Y · Saber throw: Q / LB · Lightning: Z / RT · Dash: V / B · Interact: R or Enter / RB · Mute: M · Skills: T · Items: I · Journal: J · Sneak: C · Menu/Save: P · Combo: tap F (3 hits), air or sprint + F for special strikes</div>
 
  <canvas id="mm" width="150" height="150" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:12px;z-index:10;pointer-events:none"></canvas>
 <script src="./three.min.js"></script>
 <script src="./GLTFLoader.js"></script>
-<script src="./js/state.js?v=1"></script>
-<script src="./js/world.js?v=1"></script>
-<script src="./js/player.js?v=1"></script>
-<script src="./js/rig.js?v=1"></script>
-<script src="./js/combat.js?v=1"></script>
-<script src="./js/enemies.js?v=1"></script>
-<script src="./js/cantina.js?v=1"></script>
-<script src="./js/shop.js?v=1"></script>
-<script src="./js/boss.js?v=1"></script>
-<script src="./js/progress.js?v=1"></script>
-<script src="./js/minimap.js?v=1"></script>
-<script src="./js/audio.js?v=1"></script>
-<script src="./js/main.js?v=1"></script></body></html>
+<script>
+/* ===== js/state.js ===== */
+// SHARED STATE: variables every other file reads and writes. Loads first.
+let shop=0,sel=0,ins=0,cr=0,qi=0,qa=0,qc=0,bs=0,rob=0,TH=null;const FXL=[];
+const P={x:0,z:16,y:0,vy:0,f:0};   // player position/facing
+const St={hp:100,xp:0,lv:1,k:0,cd:0,fc:0,sw:0,tt:0,inv:0,dash:0,sta:100,tc:0,lc:0,cmb:0,ct:0,swd:.35,swk:0,spr:0},mhp=()=>100+10*(St.lv-1)+20*rob+bn('hp'),EN=[],HD=document.getElementById('s'),MS=document.getElementById('m');
+let rings=[],pb=[];
+
+/* ===== js/world.js ===== */
+// WORLD: scene, camera, renderer, lights, terrain, Mos Eisley town, spaceport, desert props, droids, suns.
+function tex(r,g,b,v,rep){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='rgb('+r+','+g+','+b+')';x.fillRect(0,0,128,128);
+ for(let i=0;i<1800;i++){const k=(Math.random()-.5)*v,w=k>0?255:0;x.fillStyle='rgba('+w+','+w+','+w+','+Math.abs(k)/255+')';x.fillRect(Math.random()*128,Math.random()*128,2,2)}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);return t}
+const S=new THREE.Scene();S.background=new THREE.Color(0xf3c98b);S.fog=new THREE.Fog(0xf3c98b,60,320);
+const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,600);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;
+ren.domElement.style.cssText='position:fixed;inset:0;z-index:0;touch-action:none';document.body.appendChild(ren.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+const hemi=new THREE.HemisphereLight(0xffe0b0,0x8a6a3a,.75);S.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0cc,.9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:300});S.add(sun,sun.target);
+let sd=5;const R=()=>(sd=sd*16807%2147483647)/2147483647;
+const H=(x,z)=>{const f=Math.min(1,Math.max(0,(Math.hypot(x,z)-70)/60));return f*(Math.sin(x*.02)*Math.cos(z*.025)*6+Math.sin(x*.06+z*.04)*1.5+Math.sin(z*.013)*5)};
+// terrain
+const G=new THREE.PlaneGeometry(700,700,160,160);G.rotateX(-Math.PI/2);
+const p=G.attributes.position,col=[];
+for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,H(x,z));const n=.9+.1*Math.sin(x*.3)*Math.cos(z*.3);col.push(.85*n,.68*n,.42*n)}
+G.setAttribute('color',new THREE.Float32BufferAttribute(col,3));G.computeVertexNormals();
+const T=new THREE.Mesh(G,new THREE.MeshLambertMaterial({vertexColors:true,map:tex(255,255,255,90,70)}));T.receiveShadow=true;S.add(T);
+// helpers
+const COL=[],M=c=>new THREE.MeshLambertMaterial({color:c}),sand=new THREE.MeshLambertMaterial({color:0xd9b98a,map:tex(255,255,255,70,3)}),dark=M(0x2a1a10);
+function label(t,x,y,z){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 28px sans-serif';g.textAlign='center';g.fillText(t,128,42);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),fog:false}));s.scale.set(10,2.5,1);s.position.set(x,y,z);S.add(s)}
+function bld(x,z,r,h,dome){const g=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.05,h,16),sand);b.position.y=h/2;b.castShadow=b.receiveShadow=true;g.add(b);
+ if(dome){const d=new THREE.Mesh(new THREE.SphereGeometry(r,16,8,0,6.283,0,1.5708),sand);d.position.y=h;d.castShadow=true;g.add(d)}
+ const o=new THREE.Mesh(new THREE.BoxGeometry(r*.4,h*.7,.3),dark);o.position.set(0,h*.35,r*1.02);g.add(o);
+ g.position.set(x,0,z);g.rotation.y=Math.atan2(-x,-z);S.add(g);COL.push({x,z,r:r+.8})}
+// town
+for(let i=0;i<18;i++){const a=i/18*6.283+.25*Math.sin(i*7),rad=26+(i*37%5)*6;bld(Math.cos(a)*rad,Math.sin(a)*rad,3.5+(i*13%4),4+(i*7%3),i%3!=0)}
+bld(-20,18,8,6,true);label('Cantina',-20,17.5,18);
+// spaceport
+const pad=new THREE.Mesh(new THREE.CylinderGeometry(13,13,.4,32),M(0x555a60));pad.position.set(48,.2,-28);pad.receiveShadow=true;S.add(pad);
+const ship=new THREE.Group();[[8,2,5,0],[3,1,12,0]].forEach(a=>{const b=new THREE.Mesh(new THREE.BoxGeometry(a[0],a[1],a[2]),M(0xb8bcc2));b.position.y=2.2;b.castShadow=true;ship.add(b)});
+const cp=new THREE.Mesh(new THREE.SphereGeometry(1.4,12,8),M(0x7ab8e0));cp.position.set(0,3,-2);ship.add(cp);
+[-1,1].forEach(s=>{const e=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,1,12),new THREE.MeshBasicMaterial({color:0x66ccff}));e.rotation.x=1.57;e.position.set(s*2.5,2.2,6.2);ship.add(e)});
+ship.position.set(48,0,-28);S.add(ship);COL.push({x:48,z:-28,r:7});label('Spaceport',48,9,-28);
+// vaporators, rocks, mesas
+for(let i=0;i<12;i++){const a=i*.55,rad=85+(i%4)*9,x=Math.cos(a)*rad,z=Math.sin(a)*rad,g=new THREE.Group(),m=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,6,8),M(0xaab0b6));m.position.y=3;m.castShadow=true;g.add(m);
+ for(let k=0;k<3;k++){const f=new THREE.Mesh(new THREE.BoxGeometry(.2,2.4,1.4),M(0xcfd3d8));f.position.set(Math.cos(k*2.1)*.9,4,Math.sin(k*2.1)*.9);f.rotation.y=-k*2.1;g.add(f)}
+ g.position.set(x,H(x,z),z);S.add(g);COL.push({x,z,r:1.2})}
+for(let i=0;i<70;i++){const a=R()*6.283,rad=75+R()*220,x=Math.cos(a)*rad,z=Math.sin(a)*rad,s=.8+R()*2.5,r=new THREE.Mesh(new THREE.DodecahedronGeometry(s),M(0x8a6a48));r.position.set(x,H(x,z)+s*.4,z);r.rotation.set(R()*3,R()*3,0);r.castShadow=true;S.add(r);if(s>1.8)COL.push({x,z,r:s})}
+for(let i=0;i<14;i++){const a=R()*6.283,rad=190+R()*90,w=20+R()*30,h=25+R()*35,x=Math.cos(a)*rad,z=Math.sin(a)*rad,m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*.8),M(0xa5663a));m.position.set(x,H(x,z)+h/2-3,z);m.rotation.y=R()*3;S.add(m)}
+// droids
+const droids=[];for(let i=0;i<5;i++){const d=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.4,.8,10),M(0xddddd8)),h=new THREE.Mesh(new THREE.SphereGeometry(.35,10,8,0,6.283,0,1.57),M(0x3a6fc4));b.position.y=.5;h.position.y=.9;d.add(b,h);S.add(d);droids.push({d,cx:(R()-.5)*24,cz:(R()-.5)*24,s:.3+R()*.4,ph:R()*6})}
+// twin suns
+const suns=[[.55,.45,-.7,10,0xfff2b0],[.4,.38,-.8,7,0xffb060]].map(a=>{const m=new THREE.Mesh(new THREE.SphereGeometry(a[3],16,12),new THREE.MeshBasicMaterial({color:a[4],fog:false}));S.add(m);return{m,v:new THREE.Vector3(a[0],a[1],a[2]).normalize().multiplyScalar(420)}});
+
+/* ===== js/player.js ===== */
+// PLAYER: the character mesh, the GLB loader (./player.glb) and the robe-color fallback.
+// player
+const pl=new THREE.Group(),robe=new THREE.Mesh(new THREE.ConeGeometry(.7,1.6,12),M(0x5a4632)),head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),M(0xd9a37a)),saber=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,1.2,8),new THREE.MeshBasicMaterial({color:0x66ccff}));
+robe.position.y=.8;head.position.y=1.8;saber.position.set(.55,1.2,.35);saber.rotation.x=.5;robe.castShadow=true;const hood=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10,0,6.283,0,1.9),M(0x3a2c1e));hood.position.y=1.86;
+const belt=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,.14,12),M(0x2a1a10));belt.position.y=1.0;
+const arm=x=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,.8,8),M(0x5a4632));a.position.set(x,1.3,.1);a.rotation.z=x>0?-.4:.4;return a};
+const eyes=[-.1,.1].map(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.04,6,6),M(0x111111));e.position.set(x,1.83,.28);return e});
+pl.add(robe,head,saber,hood,belt,arm(.6),arm(-.6),...eyes);S.add(pl);let plModel=null,walkPh=0;
+function loadPlayer(){
+ if(!THREE.GLTFLoader){say('GLTFLoader missing: check ./GLTFLoader.js',8);return}
+ new THREE.GLTFLoader().load('./player.glb',g=>{
+  const m=g.scene,b=new THREE.Box3().setFromObject(m),s=b.getSize(new THREE.Vector3()),k=2.1/(Math.max(s.x,s.y,s.z)||1);
+  m.scale.setScalar(k);b.setFromObject(m);const c=b.getCenter(new THREE.Vector3());m.position.set(-c.x,-b.min.y,-c.z);
+  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.frustumCulled=false;
+   (Array.isArray(o.material)?o.material:[o.material]).forEach(mt=>{if(!mt)return;
+    if(!mt.map){if(mt.vertexColors)mt.vertexColors=false;if(mt.color)mt.color.setHex(0x6e5442)}else{if(mt.color)mt.color.setRGB(1.8,1.6,1.4);if(mt.emissive){mt.emissive.setHex(0x6e5442);mt.emissiveIntensity=.55}}
+    if('metalness' in mt){mt.metalness=0;mt.roughness=.85}
+    mt.needsUpdate=true})});
+  pl.children.forEach(x=>{if(x!==saber)x.visible=false});
+  plPv=new THREE.Group();plPv.add(m,saber);pl.add(plPv);plModel=m;saber.geometry.translate(0,.6,0);rigInit(m);say('Player 3D loaded!',4)},
+  undefined,e=>{say('GLB error: '+(e&&e.message?e.message:e),8)})}
+
+
+/* ===== js/rig.js ===== */
+// RIG: bends/moves the model's mesh in code (arms, legs, spine) and keeps the saber in his hand.
+let RG=null,plPv=null;const RS={mvf:0,lean:0,atk:0,tw:0};
+const _q=new THREE.Quaternion(),_r0=new THREE.Vector3(),_vv=new THREE.Vector3(),_Y=new THREE.Vector3(0,1,0);
+const smt=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+function armM(sg,d){_r0.set(.789*sg,-.615,0);_vv.copy(d).normalize();_q.setFromUnitVectors(_r0,_vv);return new THREE.Matrix4().makeRotationFromQuaternion(_q).elements}
+function rigInit(m){let mesh=null;m.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});if(!mesh)return;
+ const pa=mesh.geometry.attributes.position,n=pa.count,o0=new Float32Array(pa.array),wa=[new Float32Array(n),new Float32Array(n)],wl=[new Float32Array(n),new Float32Array(n)],wb=new Float32Array(n);
+ for(let i=0;i<n;i++){const x=o0[i*3],y=o0[i*3+1];
+  for(let s=0;s<2;s++){const ax=s?-x:x,dx=ax-.28,dy=y-.52,t=(dx*.5-dy*.39)/.4021,px=dx-t*.5,py=dy+t*.39;
+   wa[s][i]=smt(.08,.4,t)*(1-smt(.2,.3,Math.hypot(px,py)));wl[s][i]=smt(-.3,-.6,y)*smt(-.06,.06,ax)}
+  wb[i]=smt(-.2,.5,y)}
+ RG={pa,o0,wa,wl,wb,n,H0:[-.78,.13,.02]}}
+function rigPose(dt,mv,spr){if(!RG||!plPv)return;
+ const ph=walkPh,tt=performance.now()/1000,k=St.swk,atk=St.sw>0,p=atk?Math.min(1,Math.max(0,1-St.sw/St.swd)):0,e=p*p*(3-2*p),K=Math.min(1,dt*8);
+ RS.mvf+=((mv?1:0)-RS.mvf)*K;RS.atk+=((atk?1:0)-RS.atk)*Math.min(1,dt*14);const f=RS.mvf,A=RS.atk;
+ const V=(o,y,z)=>new THREE.Vector3(-o,y,z);
+ const d=V(.22,-.3,.9);
+ if(atk){let tg;if(k==3)tg=V(.95,.05,.1);else{const S0=[V(.95,.35,.05),V(-.5,.1,.8),V(.1,1,.1),0,V(.15,-.05,1)][k],E0=[V(-.5,-.25,.85),V(.9,-.2,.4),V(.1,-.5,.9),0,V(.15,-.05,1)][k];tg=S0.clone().lerp(E0,e)}d.lerp(tg,A)}
+ d.y+=Math.sin(ph)*.05*f;
+ const dL=new THREE.Vector3(.28,-.9,.15+Math.sin(ph+3.14)*.5*f).lerp(new THREE.Vector3(.9,.15,-.35),k==3?0:A);
+ const al=Math.sin(ph)*(spr?.6:.42)*f;
+ const tl=f*(spr?.2:.09)+(prog.sn?.28:0)+(atk?[.1,.1,.35,0,.3][k]*Math.sin(Math.PI*p):0)+Math.sin(tt*1.5)*.015;RS.lean+=(tl-RS.lean)*Math.min(1,dt*12);const th=RS.lean;
+ if(atk&&k==3)RS.tw=p*6.283;else{if(RS.tw>3.14)RS.tw-=6.283;const tg=atk?(k==0?.5-e:k==1?-.5+e:0):0;RS.tw+=(tg-RS.tw)*Math.min(1,dt*14)}
+ plPv.rotation.y=RS.tw;
+ const MR=armM(-1,d),ML=armM(1,dL),o=RG.o0,pa=RG.pa.array,wa0=RG.wa[0],wa1=RG.wa[1],wl0=RG.wl[0],wl1=RG.wl[1],wb=RG.wb;
+ for(let i=0;i<RG.n;i++){let x=o[i*3],y=o[i*3+1],z=o[i*3+2],w=wa1[i],nx,ny,nz,rx,ry;
+  if(w>0){rx=x+.28;ry=y-.52;nx=MR[0]*rx+MR[4]*ry+MR[8]*z-.28;ny=MR[1]*rx+MR[5]*ry+MR[9]*z+.52;nz=MR[2]*rx+MR[6]*ry+MR[10]*z;x+=w*(nx-x);y+=w*(ny-y);z+=w*(nz-z)}
+  w=wa0[i];if(w>0){rx=x-.28;ry=y-.52;nx=ML[0]*rx+ML[4]*ry+ML[8]*z+.28;ny=ML[1]*rx+ML[5]*ry+ML[9]*z+.52;nz=ML[2]*rx+ML[6]*ry+ML[10]*z;x+=w*(nx-x);y+=w*(ny-y);z+=w*(nz-z)}
+  const a=th*wb[i];if(a!==0){const c=Math.cos(a),s=Math.sin(a),yy=y+.1;y=yy*c-z*s-.1;z=yy*s+z*c}
+  const lw=wl0[i]-wl1[i];if(lw!==0){const a2=al*lw,c=Math.cos(a2),s=Math.sin(a2),yy=y+.1;y=yy*c-z*s-.1;z=yy*s+z*c}
+  pa[i*3]=x;pa[i*3+1]=y;pa[i*3+2]=z}
+ RG.pa.needsUpdate=true;
+ // saber follows the right hand
+ const H0=RG.H0,rx=H0[0]+.28,ry=H0[1]-.52,rz=H0[2];
+ let hx=MR[0]*rx+MR[4]*ry+MR[8]*rz-.28,hy=MR[1]*rx+MR[5]*ry+MR[9]*rz+.52,hz=MR[2]*rx+MR[6]*ry+MR[10]*rz;
+ const ab=th*smt(-.2,.5,H0[1]),cb=Math.cos(ab),sb=Math.sin(ab),yy=hy+.1,hy2=yy*cb-hz*sb-.1,hz2=yy*sb+hz*cb;
+ saber.position.set(hx*plModel.scale.x+plModel.position.x,hy2*plModel.scale.x+plModel.position.y,hz2*plModel.scale.x+plModel.position.z);
+ const Bd=new THREE.Vector3(.05,1,.35).lerp(d.clone().add(new THREE.Vector3(0,.3,0)),A).normalize();saber.quaternion.setFromUnitVectors(_Y,Bd)}
+
+/* ===== js/combat.js ===== */
+// COMBAT: HUD, damage, melee combos, Force push/lightning, saber throw, dash, per-frame update (upd) and enemy AI.
+function hud(){HD.textContent='HP '+Math.ceil(St.hp)+'/'+mhp()+' · Lv '+St.lv+' · Kills '+St.k+' · Credits '+cr+' · Stamina '+Math.round(St.sta)+prog.hudTxt();const q=QS[qi];QD.textContent=!q?'All quests done':!qa?'Quest: talk to the Cantina bartender':q.t+' ('+Math.min(qc,q.n)+'/'+q.n+')'+(qc>=q.n?' - return to the bartender':'')}
+function say(t,d){MS.textContent=t;St.tt=d||3}
+function hit(e,dm,kn,sk){dm=prog.hitMod(e,dm,sk);e.hp-=dm;prog.afterHit(e,dm,sk);e.fl=.12;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||1;e.kx=dx/d*kn;e.kz=dz/d*kn;
+ if(e.hp<=0&&e.boss){bossWin(e);return}if(e.hp<=0){e.dead=1;e.rt=30;e.g.visible=false;prog.onKill(e);St.k++;cr+=5+Math.floor(Math.random()*6);if(qa&&QS[qi]&&!QS[qi].b)qc++;St.xp+=20;if(St.xp>=50*St.lv){St.xp-=50*St.lv;St.lv++;St.hp=mhp();say('Level '+St.lv+'!')}}}
+function swing(){if(shop||St.cd>0)return;const gy=ins?0:H(P.x,P.z),air=P.y>gy+.4,run=St.spr&&!air;
+ let k=0;if(air)k=3;else if(run)k=4;else{k=St.ct>0?(St.cmb+1)%3:0;St.cmb=k;St.ct=.9}
+ const D=[.35,.35,.65,.5,.5][k]*(prog.pk.s3?.85:1),M2=[1,1.1,1.9,1.4,1.5][k],R2=[3.6,3.6,4.6,4.2,5][k]+(prog.pk.s2?1.2:0),KB=[5,5,13,8,6][k];
+ St.cd=D;St.sw=D;St.swd=D;St.swk=k;const fx=Math.sin(P.f),fz=Math.cos(P.f);
+ if(k==2||k==4){const L=k==4?4:1.6;P.x+=fx*L;P.z+=fz*L}
+ for(const e of [...EN]){if(e.dead)continue;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||1;
+  if(d<R2&&(k==3||(dx*fx+dz*fz)/d>(k==4?.6:0)))hit(e,Math.round((14+3*St.lv+4*GR.cry+bn('dmg'))*M2),KB,'saber')}}
+function push(){if(shop||St.fc>0)return;St.fc=2*prog.cdm();const m=new THREE.Mesh(new THREE.RingGeometry(.8,1,32),new THREE.MeshBasicMaterial({color:0xa66cff,transparent:true,side:THREE.DoubleSide}));m.rotation.x=-1.57;m.position.set(P.x,P.y+.3,P.z);S.add(m);rings.push({m,t:0});
+ for(const e of EN){if(!e.dead&&Math.hypot(e.x-P.x,e.z-P.z)<14)hit(e,10,16,'push')}}
+function die(){St.hp=mhp();P.x=0;P.z=16;say('You were knocked out. You wake in Mos Eisley.')}
+function upd(dt){
+ St.cd-=dt;St.fc-=dt;St.sw-=dt;St.ct-=dt;St.tt-=dt;St.inv-=dt;St.tc-=dt;St.lc-=dt;ebUpd(dt);thUpd(dt);if(St.tt<=0){const nt=near();MS.textContent=nt?'Press R / RB to '+nt:''}
+ if(!RG){if(St.sw>0){saber.rotation.x=-1.2+2.4*(1-St.sw/.3);saber.position.set(.55,1.2,.7)}else{saber.rotation.x=.5;saber.position.set(.55,1.2,.35)}}
+ for(const r of rings){r.t+=dt;const k=Math.min(1,r.t/.4);r.m.scale.setScalar(1+k*(r.mx||13));r.m.material.opacity=.7*(1-k);if(k>=1)S.remove(r.m)}
+ rings=rings.filter(r=>r.t<.4);
+ const town=ins||Math.hypot(P.x,P.z)<30;if(town)St.hp=Math.min(mhp(),St.hp+8*dt);
+ for(const e of EN){if(e.dead){e.rt-=dt;if(e.rt<=0){e.dead=0;e.hp=40;e.x=e.hx;e.z=e.hz;e.g.visible=true}continue}
+  if(e.boss){bossAI(e,dt);continue}e.cd-=dt;e.fl-=dt;e.al=(e.al||0)-dt;e.bm.color.setHex(e.fl>0?0xffffff:(e.gun?0x6a5a7a:0x8a6a48));
+  const dx=P.x-e.x,dz=P.z-e.z,d=Math.hypot(dx,dz)||1;
+  if(e.kx||e.kz){e.x+=e.kx*dt;e.z+=e.kz*dt;e.kx*=Math.pow(.05,dt);e.kz*=Math.pow(.05,dt);if(Math.abs(e.kx)+Math.abs(e.kz)<.5)e.kx=e.kz=0}
+  else if((d<prog.aggro()||(e.al||0)>0)&&!town){
+   if(e.gun){e.fc-=dt;if(d<9){e.x-=dx/d*3.5*dt;e.z-=dz/d*3.5*dt}else if(d>16){e.x+=dx/d*4.5*dt;e.z+=dz/d*4.5*dt}if(e.fc<=0&&d<28){e.fc=2.4;ebolt(e.x,e.z,dx/d,dz/d,6,0xff5533)}}
+   else if(e.ch>0){e.ch-=dt;e.x+=e.cx*14*dt;e.z+=e.cz*14*dt;if(d<2.2&&e.cd<=0){hurtP(12);e.cd=1.2;e.ch=0}}
+   else{e.lc-=dt;if(d>1.8){e.x+=dx/d*4.5*dt;e.z+=dz/d*4.5*dt;if(e.lc<=0&&d>4&&d<10){e.ch=.4;e.cx=dx/d;e.cz=dz/d;e.lc=6}}else if(e.cd<=0){hurtP(8);e.cd=1.2}}}
+  else{const hx=e.hx-e.x,hz=e.hz-e.z,hd=Math.hypot(hx,hz);if(hd>1){e.x+=hx/hd*3*dt;e.z+=hz/hd*3*dt}}
+  e.g.position.set(e.x,H(e.x,e.z),e.z);e.g.rotation.y=Math.atan2(dx,dz)}
+ hud()}
+function thr(){if(shop||ins||St.tc>0)return;St.tc=3*prog.cdm();const m=new THREE.Group(),c=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1.4,8),new THREE.MeshBasicMaterial({color:0x66ccff}));c.rotation.z=1.57;m.add(c);S.add(m);TH={m,t:0,hit:new Set(),fx:Math.sin(P.f),fz:Math.cos(P.f)}}
+function lgt(){if(shop||ins||St.lc>0)return;St.lc=2.5*prog.cdm();const fx=Math.sin(P.f),fz=Math.cos(P.f);
+ for(const e of [...EN]){if(e.dead)continue;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||1;if(d<14&&(dx*fx+dz*fz)/d>.5){const ex=e.x,ez=e.z;hit(e,8+2*St.lv,2,'zap');
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(P.x,P.y+1.4,P.z),new THREE.Vector3(ex,P.y+1.2,ez)]),new THREE.LineBasicMaterial({color:0xcaa6ff}));S.add(l);FXL.push({l,t:.25})}}}
+function dash(){if(shop||ins||St.dash>0||St.sta<20)return;St.dash=.18;St.inv=.3;St.sta-=20}
+function thUpd(dt){if(TH){TH.t+=dt;if(TH.t>=1.2){S.remove(TH.m);TH=null}else{const d=12*Math.sin(Math.PI*TH.t/1.2),x=P.x+TH.fx*d,z=P.z+TH.fz*d;TH.m.position.set(x,P.y+1.2,z);TH.m.rotation.y+=dt*25;if(!TH.h2&&TH.t>.6){TH.h2=1;TH.hit.clear()}
+  for(const e of [...EN]){if(!e.dead&&!TH.hit.has(e)&&Math.hypot(e.x-x,e.z-z)<2.2){TH.hit.add(e);hit(e,10+3*St.lv+4*GR.cry+bn('dmg'),3,'saber')}}}}
+ for(let i=FXL.length-1;i>=0;i--){FXL[i].t-=dt;if(FXL[i].t<=0){S.remove(FXL[i].l);FXL.splice(i,1)}}}
+function hurtP(n){if(St.inv<=0)St.hp-=prog.absorb(Math.max(1,n-2*GR.arm-bn('arm')));if(St.hp<=0)die()}
+function ring(x,z,col,mx){const m=new THREE.Mesh(new THREE.RingGeometry(.8,1,32),new THREE.MeshBasicMaterial({color:col,transparent:true,side:THREE.DoubleSide}));m.rotation.x=-1.57;m.position.set(x,(ins?0:H(x,z))+.3,z);S.add(m);rings.push({m,t:0,mx})}
+
+/* ===== js/enemies.js ===== */
+// ENEMIES: the four raider camps (raiders, lungers and gunners).
+[[110,60],[-150,120],[60,-170],[-120,-140]].forEach(c=>{const t=new THREE.Mesh(new THREE.ConeGeometry(4,5,8),M(0x6b4a2a));t.position.set(c[0],H(c[0],c[1])+2.5,c[1]);t.castShadow=true;S.add(t);
+ for(let i=0;i<3;i++){const x=c[0]+(R()-.5)*14,z=c[1]+(R()-.5)*14,g=new THREE.Group(),bm=new THREE.MeshLambertMaterial({color:0x8a6a48}),b=new THREE.Mesh(new THREE.CylinderGeometry(.4,.5,1.5,8),bm),h=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),M(0x777777));
+  b.position.y=.8;h.position.y=1.8;const st=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,2.2,6),M(0x4a3a2a));st.position.set(.55,1.1,.1);const gg=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.1),M(0x111111));gg.position.set(0,1.85,.28);g.add(b,h,st,gg);S.add(g);EN.push({g,bm,x,z,hx:x,hz:z,hp:40,cd:0,fl:0,kx:0,kz:0,dead:0,rt:0,gun:i==2,ch:0,lc:2+Math.random()*3,fc:2,cx:0,cz:0})}});
+
+/* ===== js/cantina.js ===== */
+// CANTINA: the interior room, bartender, quests, and the use/enter/leave interaction code.
+const QD=document.getElementById('q'),QS=[{t:'Defeat 3 raiders',n:3,r:50},{t:'Defeat 6 raiders',n:6,r:100},{t:'Defeat 10 raiders',n:10,r:200},{t:'Complete the Jedi Trial at the ruins',n:1,r:400,b:1}];
+const IN=new THREE.Group();IN.position.set(0,0,1000);S.add(IN);
+const fl=new THREE.Mesh(new THREE.BoxGeometry(36,.4,30),new THREE.MeshLambertMaterial({color:0x6a4a30,map:tex(255,255,255,110,6)}));fl.position.y=-.2;fl.receiveShadow=true;IN.add(fl);
+[[0,-15,36,.6],[0,15,36,.6],[-18,0,.6,30],[18,0,.6,30]].forEach(w=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w[2],6,w[3]),sand);m.position.set(w[0],3,w[1]);IN.add(m)});
+const roof=new THREE.Mesh(new THREE.BoxGeometry(36,.5,30),M(0x6a523a));roof.position.y=6.2;IN.add(roof);
+const bar=new THREE.Mesh(new THREE.BoxGeometry(36,1.2,1.6),M(0x7a5535));bar.position.set(0,.6,-8);IN.add(bar);for(let i=-17;i<=17;i+=2)COL.push({x:i,z:992,r:1.1});
+const bt=new THREE.Group(),btb=new THREE.Mesh(new THREE.CylinderGeometry(.4,.5,1.5,8),M(0xb8863a)),bth=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),M(0xd9a37a));btb.position.y=.8;bth.position.y=1.8;bt.add(btb,bth);bt.position.set(0,0,-11.5);IN.add(bt);
+[[-6,0],[6,2],[-5,6],[-12,8],[10,9],[-13,-3]].forEach(t=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,1,12),M(0x6a4a2a));m.position.set(t[0],.5,t[1]);IN.add(m);COL.push({x:t[0],z:1000+t[1],r:1.3})});
+const ex=new THREE.Mesh(new THREE.BoxGeometry(3,4,.4),dark);ex.position.set(0,2,14.6);IN.add(ex);
+const l1=new THREE.PointLight(0xffaa55,1.3,50);l1.position.set(0,5,0);IN.add(l1);const l2=new THREE.PointLight(0x66aaff,.6,20);l2.position.set(6,4,5);IN.add(l2);
+label('Bartender',0,3.8,988.5);label('Exit',0,5,1014.3);
+function near(){const pn=prog.near();if(pn)return pn;if(ins){if(Math.hypot(P.x,P.z-990)<6)return'talk to the bartender';if(Math.hypot(P.x-12,P.z-997)<5)return'browse the shop';if(P.z>1012)return'leave';return''}if(bs==0&&Math.hypot(P.x-RX,P.z-RZ)<6)return'begin the Jedi Trial';return Math.hypot(P.x+13.9,P.z-12.5)<4.5?'enter the Cantina':''}
+function enter(){ins=1;P.x=0;P.z=1010;P.f=3.14;S.background.setHex(0x1a1208);S.fog.color.setHex(0x1a1208);hemi.intensity=.45;sun.intensity=0;say('Welcome to the Mos Eisley Cantina.')}
+function leave(){ins=0;P.x=-11.7;P.z=10.5;S.background.setHex(0xf3c98b);S.fog.color.setHex(0xf3c98b);hemi.intensity=.75;sun.intensity=.9}
+function talk(){const q=QS[qi];if(!q){say('Bartender: You have cleared the desert, hero.',5);return}
+ if(!qa){qa=1;qc=0;say('Bartender: '+q.t+'. Pay is '+q.r+' credits.',5)}else if(qc>=q.n){qi++;qa=0;prog.reward(q)}else say('Bartender: Still at it? '+q.t,4)}
+function use(){if(shop){closeShop();return}if(prog.use())return;if(ins){if(Math.hypot(P.x,P.z-990)<6){talk();return}if(Math.hypot(P.x-12,P.z-997)<5){shop=1;sel=0;shopR();return}if(P.z>1012)leave();return}if(Math.hypot(P.x-RX,P.z-RZ)<6){trial();return}if(Math.hypot(P.x+13.9,P.z-12.5)<4.5)enter()}
+
+/* ===== js/shop.js ===== */
+// SHOP: the Trader, his stock, buying logic and menu.
+const GR={cry:0,arm:0,bt:0},SH=[{n:'Kyber Crystal',k:'cry',c:80,d:'+4 saber damage per level'},{n:'Padded Armor',k:'arm',c:60,d:'-2 damage taken per level'},{n:'Speeder Boots',k:'bt',c:70,d:'+10% move speed per level'},{n:'Medpac',k:'med',c:20,d:'Restores full HP',u:1}];
+const price=s=>Math.ceil((s.u?s.c:s.c*(GR[s.k]+1))*prog.disc());
+function shopR(){const el=document.getElementById('sh');el.style.display=shop?'block':'none';if(!shop)return;
+ el.innerHTML='<b>Trader</b> · Credits '+cr+'<br><br>'+SH.map((s,i)=>'<div onclick="sel='+i+';buy()" style="padding:6px 8px;border-radius:6px;cursor:pointer;background:'+(i==sel?'#4a6fd0':'transparent')+'"><b>'+s.n+(s.u?'':' (Lv '+GR[s.k]+'/3)')+'</b><br><span style="font-size:12px;opacity:.8">'+s.d+' · '+(!s.u&&GR[s.k]>=3?'MAX':price(s)+' cr')+'</span></div>').join('')+'<br><span style="font-size:11px;opacity:.7">Up/Down + Enter or A to buy · R or B to leave</span>';const rr=el.children&&el.children[3+sel];if(rr&&rr.scrollIntoView)rr.scrollIntoView({block:'nearest'})}
+function buy(){if(prog.ui){prog.ok();return}const s=SH[sel];if(s.it){prog.buyItem(s);return}if(!s.u&&GR[s.k]>=3){say('Already maxed out.');return}const p=price(s);if(cr<p){say('Not enough credits.');return}cr-=p;if(s.k=='med')St.hp=mhp();else GR[s.k]++;say('Bought '+s.n+'.');shopR()}
+function shopMove(d){if(prog.ui){prog.nav(d);return}sel=(sel+d+SH.length)%SH.length;shopR()}
+function closeShop(){if(prog.ui){prog.close();return}shop=0;shopR()}
+function shopKey(e){if(prog.ui){prog.key(e);return}if(e.code=='ArrowUp')shopMove(-1);if(e.code=='ArrowDown')shopMove(1);if(e.code=='Enter')buy();if(e.code=='Escape'||e.code=='KeyR')closeShop()}
+const tr=new THREE.Group(),trb=new THREE.Mesh(new THREE.CylinderGeometry(.4,.5,1.5,8),M(0x4a8a5a)),trh=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),M(0x6aa84f));trb.position.y=.8;trh.position.y=1.8;tr.add(trb,trh);tr.position.set(12,0,-3);IN.add(tr);
+const crt=new THREE.Mesh(new THREE.BoxGeometry(1.4,1.2,1.4),M(0x7a5a3a));crt.position.set(13.5,.6,-4.5);IN.add(crt);COL.push({x:13.5,z:995.5,r:1.2},{x:12,z:997,r:.8});label('Trader',12,5.4,997);
+
+/* ===== js/boss.js ===== */
+// BOSS: Jedi Ruins, the Trial Master (bolts, slam), enemy projectiles and the victory rewards.
+const EBL=[],RX=-60,RZ=-190,BF=document.getElementById('bf');
+for(let i=0;i<8;i++){const a=i/8*6.283,x=RX+Math.cos(a)*9,z=RZ+Math.sin(a)*9,h=i%3?7:3.5,pc=new THREE.Mesh(new THREE.CylinderGeometry(.8,.9,h,10),M(0x9aa0a8));pc.position.set(x,H(x,z)+h/2,z);pc.castShadow=true;S.add(pc);COL.push({x,z,r:1.3})}
+const alt=new THREE.Mesh(new THREE.BoxGeometry(3,1,3),M(0x7d848c));alt.position.set(RX,H(RX,RZ)+.5,RZ);S.add(alt);COL.push({x:RX,z:RZ,r:2.2});
+const kc=new THREE.Mesh(new THREE.OctahedronGeometry(.7),new THREE.MeshBasicMaterial({color:0x66ccff}));kc.position.set(RX,H(RX,RZ)+2,RZ);S.add(kc);label('Jedi Ruins',RX,H(RX,RZ)+10,RZ);
+function ebolt(x,z,dx,dz,dm,col){const m=new THREE.Mesh(new THREE.SphereGeometry(.35,8,8),new THREE.MeshBasicMaterial({color:col||0xc66cff}));S.add(m);EBL.push({m,x,z,vx:dx*14,vz:dz*14,t:3,dm:dm||10})}
+function ebUpd(dt){for(let i=EBL.length-1;i>=0;i--){const b=EBL[i];b.x+=b.vx*dt;b.z+=b.vz*dt;b.t-=dt;b.m.position.set(b.x,H(b.x,b.z)+1.3,b.z);
+ if(!ins&&Math.hypot(b.x-P.x,b.z-P.z)<1.2&&P.y-H(P.x,P.z)<2){hurtP(b.dm);b.t=0}
+ if(b.t<=0){S.remove(b.m);EBL.splice(i,1)}}}
+function trial(){if(bs==1){say('Defeat the Trial Master!');return}if(bs==2){say('The trial is complete. The Force is strong with you.',4);return}
+ bs=1;const g=new THREE.Group(),bm=new THREE.MeshLambertMaterial({color:0x5a2a7a}),b=new THREE.Mesh(new THREE.ConeGeometry(1.1,2.8,12),bm),h=new THREE.Mesh(new THREE.SphereGeometry(.45,12,10),M(0xc9a37a)),sb=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1.8,8),new THREE.MeshBasicMaterial({color:0xff3333}));
+ b.position.y=1.4;h.position.y=3.1;sb.position.set(.9,1.8,.5);sb.rotation.x=.5;g.add(b,h,sb);S.add(g);
+ EN.push({boss:1,g,bm,x:RX,z:RZ+7,hx:RX,hz:RZ,hp:300,mh:300,cd:0,fl:0,sh:2,kx:0,kz:0,dead:0});document.getElementById('bb').style.display='block';say('A Fallen Jedi rises. Face the Trial Master!',5)}
+function bossAI(e,dt){e.fl-=dt;e.cd-=dt;e.sh-=dt;e.bm.color.setHex(e.fl>0?0xffffff:0x5a2a7a);BF.style.width=(100*Math.max(0,e.hp)/e.mh)+'%';
+ const dx=P.x-e.x,dz=P.z-e.z,d=Math.hypot(dx,dz)||1,p2=e.hp<e.mh/2,safe=ins||Math.hypot(P.x,P.z)<30;
+ e.sl=(e.sl===undefined?5:e.sl)-dt;
+ if(!safe&&e.tel>0){e.tel-=dt;e.fl=.1;if(e.tel<=0){e.tel=0;ring(e.x,e.z,0xff4040,8);sfx('hit');if(Math.hypot(P.x-e.x,P.z-e.z)<7&&P.y-H(P.x,P.z)<1.5)hurtP(18)}}
+ else if(!safe&&d<7&&e.sl<=0){e.tel=.8;e.sl=7;ring(e.x,e.z,0xffaa00,7);say('Slam incoming - get clear!',2)}
+ if(!safe){const sp=p2?7.5:5.5;if(e.tel>0){}else if(d>2.4){e.x+=dx/d*sp*dt;e.z+=dz/d*sp*dt}else if(e.cd<=0){hurtP(14);e.cd=1.1}
+  if(e.sh<=0&&d<40&&d>4){e.sh=p2?1.8:3;const n=p2?5:3;for(let i=0;i<n;i++){const a=Math.atan2(dx,dz)+(i-(n-1)/2)*.25;ebolt(e.x,e.z,Math.sin(a),Math.cos(a))}}}
+ else{const hx=e.hx-e.x,hz=e.hz-e.z,hd=Math.hypot(hx,hz);if(hd>1){e.x+=hx/hd*4*dt;e.z+=hz/hd*4*dt}e.hp=Math.min(e.mh,e.hp+20*dt)}
+ e.g.position.set(e.x,H(e.x,e.z),e.z);e.g.rotation.y=Math.atan2(dx,dz)}
+function bossWin(e){EN.splice(EN.indexOf(e),1);S.remove(e.g);document.getElementById('bb').style.display='none';bs=2;cr+=300;rob=1;St.xp+=100;
+ while(St.xp>=50*St.lv){St.xp-=50*St.lv;St.lv++}St.hp=mhp();if(qa&&QS[qi]&&QS[qi].b)qc=1;
+ for(const b of EBL)S.remove(b.m);EBL.length=0;say('Trial complete! +300 credits and Jedi Robes (+20 max HP).',6);prog.trial()}
+
+
+/* ===== js/progress.js ===== */
+// PROGRESSION: light/dark side, companions + influence, Skyrim-style skills & perks (incl. Sneak), items/equipment/loot, and their menus.
+const SKN={saber:'Lightsaber',force:'Force',sneak:'Sneak',speech:'Speech'},SLOT={w:'Crystal',a:'Armor',g:'Gloves',b:'Boots',m:'Amulet'},RC=['#ddd','#6f6','#6af','#c8f'];
+const ITEMS={
+ kyb1:{n:'Blue Kyber Crystal',s:'w',st:{dmg:3},c:90,r:0,shop:1,d:'+3 damage'},
+ kyb2:{n:'Green Kyber Crystal',s:'w',st:{dmg:5},c:170,r:1,shop:1,d:'+5 damage'},
+ kyb3:{n:'Red Synthetic Crystal',s:'w',st:{dmg:7,force:.1},c:260,r:2,d:'+7 damage, +10% Force power'},
+ arm1:{n:'Padded Robes',s:'a',st:{arm:1,hp:10},c:60,r:0,shop:1,d:'-1 damage taken, +10 HP'},
+ arm2:{n:'Scout Armor',s:'a',st:{arm:2,hp:15},c:120,r:1,shop:1,d:'-2 damage taken, +15 HP'},
+ arm3:{n:'Beskar Plate',s:'a',st:{arm:4,hp:25},c:320,r:2,shop:1,d:'-4 damage taken, +25 HP'},
+ arm4:{n:'Jedi Master Robes',s:'a',st:{arm:2,hp:30,force:.15},c:0,r:3,d:'-2 damage, +30 HP, +15% Force power'},
+ arm5:{n:'Sith Battle Robes',s:'a',st:{arm:2,hp:20,force:.2,dmg:3},c:0,r:3,d:'-2 damage, +20 HP, +20% Force, +3 damage'},
+ glv1:{n:'Force Gloves',s:'g',st:{force:.1},c:90,r:0,shop:1,d:'+10% Force power'},
+ glv2:{n:'Duelist Gloves',s:'g',st:{dmg:2},c:100,r:1,d:'+2 damage'},
+ bt1:{n:'Shadow Boots',s:'b',st:{spd:.05},c:110,r:1,shop:1,d:'+5% speed'},
+ bt2:{n:'Sprinter Boots',s:'b',st:{spd:.12},c:150,r:1,d:'+12% speed'},
+ am1:{n:'Holocron Amulet',s:'m',st:{xp:.15},c:150,r:1,shop:1,d:'+15% skill XP'},
+ am2:{n:'Vitality Amulet',s:'m',st:{hp:30},c:140,r:1,d:'+30 HP'},
+ am3:{n:'Silver Tongue Pendant',s:'m',st:{disc:.1},c:130,r:1,d:'-10% shop prices'},
+ med1:{n:'Field Medpac',s:'u',c:25,r:0,shop:1,d:'Heal 50 HP',use(){St.hp=Math.min(mhp(),St.hp+50)}},
+ med2:{n:'Large Medpac',s:'u',c:60,r:1,shop:1,d:'Heal to full',use(){St.hp=mhp()}},
+ shd:{n:'Shield Cell',s:'u',c:50,r:1,shop:1,d:'Absorb 30 damage for 20s',use(){prog.sh=30;prog.sht=20}},
+ stm:{n:'Combat Stim',s:'u',c:45,r:1,shop:1,d:'+50% damage for 25s',use(){prog.stim=25}},
+ ton:{n:'Stamina Tonic',s:'u',c:30,r:0,shop:1,d:'Refill stamina',use(){St.sta=100}}};
+const PERKS=[
+ {id:'s1',sk:'saber',lv:3,n:'Keen Edge',d:'+20% saber damage'},{id:'s2',sk:'saber',lv:8,n:'Cleave',d:'wider saber swings'},{id:'s3',sk:'saber',lv:14,n:'Duelist Tempo',d:'15% faster swings'},
+ {id:'f1',sk:'force',lv:3,n:'Focus',d:'Force and throw cooldowns -20%'},{id:'f2',sk:'force',lv:8,n:'Amplify',d:'+25% Force damage'},{id:'f3',sk:'force',lv:14,n:'Meditation',d:'stamina refills 60% faster'},
+ {id:'k1',sk:'sneak',lv:3,n:'Light Step',d:'sneak faster, enemies spot you from less far, silent steps'},{id:'k2',sk:'sneak',lv:8,n:'Backstab',d:'sneak attacks do triple damage'},{id:'k3',sk:'sneak',lv:14,n:'Shadow',d:'enemies barely notice you while sneaking'},
+ {id:'p1',sk:'speech',lv:3,n:'Haggler',d:'shop prices -10%'},{id:'p2',sk:'speech',lv:8,n:'Silver Tongue',d:'quest rewards +25%'},{id:'p3',sk:'speech',lv:14,n:'Inspiring',d:'companions approve 50% more'}];
+const LINES={juno:['I have seen what power does to people. Careful.','Smuggling taught me to read people. You are hard to read.','You are one of the good ones, you know that?','Wherever this goes, I am with you.'],
+ kx:['Query: why do you hesitate, meatbag? Mercy is a malfunction.','Statement: you are adequate for a Jedi.','Statement: your methods are efficient. I approve.','Statement: I would terminate anything that threatens you.']};
+const PG=document.getElementById('pg');
+const prog={ui:null,sel:0,rows:[],opts:[],title:'',sn:0,al:0,inv:{},eq:{},pk:{},sh:0,sht:0,stim:0,sneakHit:0,wp:0,
+ sk:{saber:{lv:1,xp:0},force:{lv:1,xp:0},sneak:{lv:1,xp:0},speech:{lv:1,xp:0}},
+ comp:{juno:{n:'Juno',inf:0,rec:0,hx:-9.5,hz:1003,x:-9.5,z:1003,cd:0,hc:0,col:0xd9a34a,bolt:0x66ccff},kx:{n:'KX-9',inf:0,rec:0,hx:-9.5,hz:998.5,x:-9.5,z:998.5,cd:0,hc:0,col:0x777c84,bolt:0xff4a3a}},
+ cb:[],
+ // ---- alignment
+ shift(a){prog.al=Math.max(-100,Math.min(100,prog.al+a));prog.col();if(a)say((a>0?'Light side +':'Dark side +')+Math.abs(a),2)},
+ col(){if(saber&&saber.material)saber.material.color.setHex(prog.al>=30?0x44ff88:prog.al<=-30?0xff3333:0x66ccff)},
+ alText(){return prog.al>=30?'Light '+prog.al:prog.al<=-30?'Dark '+(-prog.al):'Neutral '+prog.al},
+ hudTxt(){return (prog.sn?' \u00b7 Sneaking':'')+' \u00b7 '+prog.alText()},
+ // ---- companions
+ ap(j,k){for(const [id,d] of [['juno',j],['kx',k]]){const c=prog.comp[id];if(!c.rec||!d)continue;const v=d>0?d*(prog.pk.p3?1.5:1):d;c.inf=Math.max(-100,Math.min(100,Math.round(c.inf+v)));say(c.n+(d>0?' approves.':' disapproves.'),2.5)}},
+ line(k){const c=prog.comp[k];return LINES[k][c.inf<0?0:c.inf<25?1:c.inf<60?2:3]},
+ recruit(k){const c=prog.comp[k];c.rec=1;c.x=P.x;c.z=P.z;say(c.n+' joins you.',3);prog.xp('speech',5)},
+ dismiss(k){const c=prog.comp[k];c.rec=0;c.x=c.hx;c.z=c.hz;say(c.n+' will wait in the Cantina.',3)},
+ near(){if(!ins)return'';for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5)return'talk to '+c.n}return''},
+ use(){if(!ins)return false;for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5){prog.choice(c.n+': "'+prog.line(k)+'"',[{t:'Join me',f:()=>prog.recruit(k)},{t:'Chat',f:()=>{say(c.n+': '+prog.line(k),5);prog.xp('speech',3)}},{t:'Not now',f:()=>{}}]);return true}}return false},
+ compMenu(k){const c=prog.comp[k];if(!c.rec){say('Find '+c.n+' in the Cantina to recruit them.',3);return}prog.choice(c.n+' (influence '+c.inf+')',[{t:'Chat',f:()=>say(c.n+': '+prog.line(k),6)},{t:'Ask them to wait in the Cantina',f:()=>prog.dismiss(k)},{t:'Never mind',f:()=>{}}])},
+ // ---- choices that move alignment and influence
+ reward(q){const m=1+(prog.pk.p2?.25:0);prog.xp('speech',15);prog.choice('"'+q.t+'" is done. The bartender owes you. How do you handle it?',[
+  {t:'Take the agreed pay ('+Math.round(q.r*m)+' cr)',f:()=>{cr+=Math.round(q.r*m);prog.shift(4);prog.ap(3,-2)}},
+  {t:'Demand double or you will make trouble ('+Math.round(q.r*2*m)+' cr)',f:()=>{cr+=Math.round(q.r*2*m);prog.shift(-8);prog.ap(-6,6)}},
+  {t:'Refuse the pay, he needs it more',f:()=>{prog.shift(12);prog.ap(8,-4)}}])},
+ trial(){prog.choice('The Trial Master kneels, beaten. What do you do?',[
+  {t:'Spare him (Light side)',f:()=>{prog.shift(20);prog.ap(10,-8);prog.give('arm4');say('The Master bows and fades away. Found: Jedi Master Robes.',5)}},
+  {t:'Strike him down (Dark side)',f:()=>{prog.shift(-20);prog.ap(-10,10);prog.give('arm5');say('Dark power surges through you. Found: Sith Battle Robes.',5)}}])},
+ // ---- skills and perks
+ xp(k,a){const s=prog.sk[k];if(s.lv>=20)return;s.xp+=a*(1+bn('xp'));const need=30+20*s.lv;if(s.xp>=need){s.xp-=need;s.lv++;say(SKN[k]+' increased to '+s.lv+'!',3);sfx('level')}},
+ pts(){return Math.max(0,St.lv-1)-Object.keys(prog.pk).length},
+ learn(p){if(prog.pk[p.id]){say('Already learned.');return}if(prog.sk[p.sk].lv<p.lv){say('Needs '+SKN[p.sk]+' '+p.lv+'.');return}if(prog.pts()<=0){say('No perk points. Level up to earn more.');return}prog.pk[p.id]=1;say('Learned '+p.n+'!',3);sfx('level');prog.render()},
+ aggro(){return prog.sn?(prog.pk.k3?6:prog.pk.k1?10:14):35},
+ spdMul(){return prog.sn?(prog.pk.k1?.75:.55):1},
+ cdm(){return prog.pk.f1?.8:1},stm(){return prog.pk.f3?1.6:1},
+ disc(){return Math.max(.4,1-bn('disc')-(prog.pk.p1?.1:0)-.005*(prog.sk.speech.lv-1))},
+ toggleSneak(){if(shop)return;prog.sn=!prog.sn;say(prog.sn?'Sneaking (C to stand)':'Standing',1.5)},
+ // ---- combat hooks
+ hitMod(e,dm,sk){if(sk=='comp'||!sk)return dm;const f=sk=='saber'?'saber':'force';let m=1+(f=='saber'?.02:.03)*(prog.sk[f].lv-1);
+  if(f=='saber'&&prog.pk.s1)m*=1.2;if(f=='force'){if(prog.pk.f2)m*=1.25;m*=1+bn('force')}
+  if(prog.stim>0)m*=1.5;if(sk=='zap'&&prog.al<=-30)m*=1.5;if(sk=='push'&&prog.al>=30)m*=1.3;
+  if(prog.sn&&(e.al||0)<=0&&!e.boss){m*=prog.pk.k2?3:2;prog.sneakHit=1}
+  return Math.max(1,Math.round(dm*m))},
+ afterHit(e,dm,sk){if(sk&&sk!='comp')prog.xp(sk=='saber'?'saber':'force',4);if(prog.sneakHit){prog.sneakHit=0;prog.xp('sneak',12);say('Sneak attack!',2)}e.al=6;
+  if(sk=='zap'&&prog.al<=-30)St.hp=Math.min(mhp(),St.hp+Math.round(dm*.3));if(sk=='push'&&prog.al>=30)St.hp=Math.min(mhp(),St.hp+3)},
+ absorb(d){if(prog.sh>0){const t=Math.min(prog.sh,d);prog.sh-=t;return d-t}return d},
+ onKill(e){if(e.boss||Math.random()>=.28)return;const r=Math.random(),rar=r<.55?0:r<.85?1:r<.97?2:3;let pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==rar&&ITEMS[k].c!==0);if(!pool.length)pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==0);const id=pool[Math.floor(Math.random()*pool.length)];prog.give(id);say('Found: '+ITEMS[id].n,3)},
+ // ---- items
+ give(id,n){prog.inv[id]=(prog.inv[id]||0)+(n||1)},
+ equip(id){const it=ITEMS[id];if(it.s=='u'){if(!(prog.inv[id]>0))return;prog.inv[id]--;it.use();say('Used '+it.n+'.',2)}else{prog.eq[it.s]=id;St.hp=Math.min(St.hp,mhp());say('Equipped '+it.n+'.',2)}prog.render()},
+ buyItem(s){const p=price(s);if(cr<p){say('Not enough credits.');return}cr-=p;prog.give(s.it);prog.xp('speech',6);say('Bought '+s.n+'. Open your inventory with I.',3);shopR()},
+ // ---- per-frame
+ tick(dt){prog.sht-=dt;if(prog.sht<=0)prog.sh=0;prog.stim-=dt;
+  if(prog.sn&&walkPh!==prog.wp&&EN.some(e=>!e.dead&&Math.hypot(e.x-P.x,e.z-P.z)<35))prog.xp('sneak',.6*dt*10);prog.wp=walkPh;
+  for(const k in prog.comp){const c=prog.comp[k];if(!c.g)continue;
+   if(!c.rec){c.g.position.set(c.hx,0,c.hz);continue}
+   const sd=k=='juno'?-1.6:1.6,tx=P.x-Math.sin(P.f)*2.4+sd*Math.cos(P.f),tz=P.z-Math.cos(P.f)*2.4-sd*Math.sin(P.f);
+   c.x+=(tx-c.x)*Math.min(1,dt*3.5);c.z+=(tz-c.z)*Math.min(1,dt*3.5);if(Math.hypot(c.x-P.x,c.z-P.z)>14){c.x=tx;c.z=tz}
+   c.g.position.set(c.x,ins?0:H(c.x,c.z),c.z);c.g.rotation.y=P.f;
+   c.cd-=dt;if(c.cd<=0&&!ins){let best=null,bd=18;for(const e of EN){if(e.dead)continue;const d=Math.hypot(e.x-c.x,e.z-c.z);if(d<bd){bd=d;best=e}}
+    if(best){c.cd=k=='kx'?1.1:1.5;const dx=best.x-c.x,dz=best.z-c.z,dd=Math.hypot(dx,dz)||1,n=(k=='kx'&&c.inf>=60)?2:1,dm=(k=='kx'&&c.inf>=25?10:6)+St.lv;
+     for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.22,6,6),new THREE.MeshBasicMaterial({color:c.bolt}));S.add(m);prog.cb.push({m,x:c.x,z:c.z,vx:dx/dd*22,vz:dz/dd*22,t:1.2+i*.0,dm,d:i*.12})}}}
+   if(k=='juno'&&c.inf>=25){c.hc-=dt;if(c.hc<=0&&St.hp<mhp()*.7){c.hc=20;St.hp=Math.min(mhp(),St.hp+15);say('Juno patches you up.',2)}}}
+  for(let i=prog.cb.length-1;i>=0;i--){const b=prog.cb[i];if(b.d>0){b.d-=dt;continue}b.x+=b.vx*dt;b.z+=b.vz*dt;b.t-=dt;b.m.position.set(b.x,(ins?0:H(b.x,b.z))+1.2,b.z);
+   for(const e of EN){if(!e.dead&&Math.hypot(e.x-b.x,e.z-b.z)<1.3){hit(e,b.dm,2,'comp');b.t=0;break}}
+   if(b.t<=0){S.remove(b.m);prog.cb.splice(i,1)}}},
+ // ---- menus
+ open(n){if(shop)return;prog.ui=n;shop=1;prog.sel=0;prog.render()},
+ choice(t,o){prog.title=t;prog.opts=o;prog.ui='choice';shop=1;prog.sel=0;prog.render()},
+ close(){if(prog.ui=='choice')return;prog.ui=null;shop=0;PG.style.display='none'},
+ pick(o){prog.ui=null;shop=0;PG.style.display='none';o.f()},
+ nav(d){const n=prog.rows.length;if(n)prog.sel=(prog.sel+d+n)%n;prog.render()},
+ ok(){const r=prog.rows[prog.sel];if(r)r()},
+ key(e){if(e.code=='ArrowUp')prog.nav(-1);else if(e.code=='ArrowDown')prog.nav(1);else if(e.code=='Enter'||e.code=='Space')prog.ok();else if(e.code=='Escape'||e.code=='KeyR'||e.code=='KeyT'||e.code=='KeyI'||e.code=='KeyJ')prog.close()},
+ render(){if(!prog.ui){PG.style.display='none';return}PG.style.display='block';const rows=[];let h='';
+  const row=(html,f)=>{const i=rows.length;rows.push(f);return '<div onclick="prog.sel='+i+';prog.ok()" style="padding:5px 8px;border-radius:6px;cursor:pointer;background:'+(i==prog.sel?'#4a6fd0':'transparent')+'">'+html+'</div>'};
+  const small=t=>'<span style="font-size:11px;opacity:.75">'+t+'</span>';
+  if(prog.ui=='tree'){h='<b>Skills &amp; perks</b> \u00b7 Perk points: '+prog.pts()+'<br>'+small('Skills level as you use them. Up/Down + Enter to learn \u00b7 T or B to close')+'<br>';
+   for(const k in prog.sk){const s=prog.sk[k];h+='<div style="margin-top:8px"><b>'+SKN[k]+' '+s.lv+'</b> '+small(Math.floor(s.xp)+'/'+(30+20*s.lv)+' xp')+'</div>';
+    for(const p of PERKS.filter(p=>p.sk==k)){const own=prog.pk[p.id];h+=row('<b>'+(own?'[Learned] ':'')+p.n+'</b> '+small(p.d+(own?'':' \u00b7 needs '+SKN[k]+' '+p.lv)),()=>prog.learn(p))}}}
+  else if(prog.ui=='inv'){h='<b>Inventory</b> \u00b7 Credits '+cr+'<br>'+small('Enter to equip or use \u00b7 I or B to close')+'<div style="margin:6px 0">'+small('Equipped: '+Object.keys(SLOT).map(s=>SLOT[s]+' '+(prog.eq[s]?ITEMS[prog.eq[s]].n:'-')).join(' \u00b7 '))+'<br>'+small('Bonus: +'+bn('dmg')+' dmg, -'+bn('arm')+' damage taken, +'+bn('hp')+' HP, +'+Math.round(bn('force')*100)+'% Force, +'+Math.round(bn('spd')*100)+'% speed')+'</div>';
+   const ids=Object.keys(prog.inv).filter(id=>prog.inv[id]>0);if(!ids.length)h+='<i>Empty. Buy gear from the Trader or loot raiders.</i>';
+   for(const id of ids){const it=ITEMS[id],on=prog.eq[it.s]==id;h+=row('<b style="color:'+RC[it.r]+'">'+it.n+'</b>'+(it.s=='u'?' x'+prog.inv[id]:'')+(on?' [Equipped]':'')+' '+small(it.d),()=>prog.equip(id))}}
+  else if(prog.ui=='jr'){const q=QS[qi];h='<b>Journal</b> '+small('J or B to close')+'<br><br>Alignment: <b>'+prog.alText()+'</b><div style="position:relative;height:8px;margin:6px 0 10px;background:linear-gradient(90deg,#c33,#888,#4c8)"><div style="position:absolute;top:-3px;width:4px;height:14px;background:#fff;left:'+((prog.al+100)/2)+'%"></div></div>'+small('Dark: stronger lightning that drains life \u00b7 Light: stronger push that heals you. Saber color changes.')+'<br><br><b>Companions</b>';
+   for(const k in prog.comp){const c=prog.comp[k];h+=row('<b>'+c.n+'</b> \u00b7 '+(c.rec?'With you':'In the Cantina')+' \u00b7 Influence '+c.inf,()=>prog.compMenu(k))}
+   h+='<br>'+small('Current quest: '+(q?(qa?q.t:'talk to the bartender'):'none'))}
+  else if(prog.ui=='choice'){h='<b>'+prog.title+'</b><br><br>';prog.opts.forEach(o=>{h+=row(o.t,()=>prog.pick(o))})}
+  prog.rows=rows;if(prog.sel>=rows.length)prog.sel=0;PG.innerHTML=h;
+  const r=PG.children&&PG.querySelectorAll?PG.querySelectorAll('[onclick]')[prog.sel]:null;if(r&&r.scrollIntoView)r.scrollIntoView({block:'nearest'})}};
+// companions in the Cantina
+function mkComp(c,k){const g=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.45,1.4,8),M(c.col)),h=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),M(k=='kx'?0xaa2222:0xd9a37a));b.position.y=.75;h.position.y=1.7;g.add(b,h);S.add(g);
+ label(c.n,0,3,0);const sp=S.children[S.children.length-1];g.add(sp);sp.position.set(0,3,0);c.g=g;g.position.set(c.hx,0,c.hz)}
+for(const k in prog.comp)mkComp(prog.comp[k],k);
+// bonuses from equipped items (and Juno's friendship)
+function bn(k){let t=0;for(const s in prog.eq){const it=ITEMS[prog.eq[s]];if(it&&it.st&&it.st[k])t+=it.st[k]}return t}
+// the Trader sells gear too
+for(const id in ITEMS){const it=ITEMS[id];if(it.shop)SH.push({n:it.n,k:id,c:it.c,d:it.d,u:1,it:id})}
+
+/* ===== js/minimap.js ===== */
+// MINIMAP: the rotating round map in the top-right corner.
+// ---------- MINIMAP ----------
+const MC=document.getElementById('mm'),MX=MC.getContext('2d');
+function mm(){const c=75,s=.45;MX.clearRect(0,0,150,150);MX.save();MX.beginPath();MX.arc(c,c,c-2,0,6.283);MX.clip();MX.fillStyle='rgba(20,14,8,.72)';MX.fillRect(0,0,150,150);
+ if(ins){MX.fillStyle='#fff';MX.font='bold 13px sans-serif';MX.textAlign='center';MX.fillText('Cantina',c,c+4)}
+ else{const sy=Math.sin(cy),cc=Math.cos(cy),pt=(x,z)=>{const dx=x-P.x,dz=z-P.z;return[c+(dx*cc-dz*sy)*s,c+(dx*sy+dz*cc)*s]};
+  let q=pt(0,0);MX.fillStyle='rgba(217,185,138,.55)';MX.beginPath();MX.arc(q[0],q[1],30*s,0,6.283);MX.fill();
+  q=pt(48,-28);MX.fillStyle='#8a9098';MX.fillRect(q[0]-4,q[1]-4,8,8);
+  q=pt(-20,18);MX.fillStyle='#ffd24a';MX.beginPath();MX.arc(q[0],q[1],4,0,6.283);MX.fill();
+  q=pt(RX,RZ);MX.fillStyle='#66ccff';MX.beginPath();MX.moveTo(q[0],q[1]-5);MX.lineTo(q[0]+4,q[1]);MX.lineTo(q[0],q[1]+5);MX.lineTo(q[0]-4,q[1]);MX.fill();
+  for(const e of EN){if(e.dead)continue;q=pt(e.x,e.z);MX.fillStyle=e.boss?'#c66cff':'#e04040';MX.beginPath();MX.arc(q[0],q[1],e.boss?4.5:2.5,0,6.283);MX.fill()}
+  const a=P.f-cy;MX.fillStyle='#fff';MX.beginPath();MX.moveTo(c+Math.sin(a)*8,c+Math.cos(a)*8);MX.lineTo(c+Math.sin(a+2.5)*6,c+Math.cos(a+2.5)*6);MX.lineTo(c+Math.sin(a-2.5)*6,c+Math.cos(a-2.5)*6);MX.fill()}
+ MX.restore();MX.strokeStyle='rgba(255,255,255,.55)';MX.lineWidth=2;MX.beginPath();MX.arc(c,c,c-2,0,6.283);MX.stroke()}
+
+/* ===== js/audio.js ===== */
+// AUDIO: synthesized sound effects, desert wind, cantina music, mute key, and the hooks that trigger them. Load AFTER the gameplay files.
+// ---------- SOUND (synthesized with WebAudio, no audio files) ----------
+let AC=null,mg=null,windG=null,NB=null,mute=0,musT=0,musI=0,lastHp=100,lastStep=0,lastIns=0,lastBz=0;
+function aud(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();mg=AC.createGain();mg.gain.value=mute?0:.5;mg.connect(AC.destination);
+  NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const w=AC.createBufferSource();w.buffer=NB;w.loop=true;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=500;windG=AC.createGain();windG.gain.value=.06;w.connect(f);f.connect(windG);windG.connect(mg);w.start();
+  const lf=AC.createOscillator(),lg=AC.createGain();lf.frequency.value=.15;lg.gain.value=.03;lf.connect(lg);lg.connect(windG.gain);lf.start()}catch(e){AC=null;return null}}
+ if(AC.state=='suspended')AC.resume();return AC}
+addEventListener('keydown',()=>aud());addEventListener('pointerdown',()=>aud());
+function tn(type,f1,f2,dur,vol,t0){const t=AC.currentTime+(t0||0),o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(Math.max(1,f2),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(mg);o.start(t);o.stop(t+dur+.02)}
+function nz(dur,fr,q,vol,t0){const t=AC.currentTime+(t0||0),s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=NB;f.type='bandpass';f.frequency.value=fr;f.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(mg);s.start(t,Math.random()*1.5,dur+.02)}
+function sfx(k){if(!AC||mute)return;
+ if(k=='swing'){tn('sawtooth',520,140,.22,.2);nz(.18,1800,1,.15)}
+ else if(k=='hit'){nz(.1,700,1,.35);tn('square',160,60,.1,.15)}
+ else if(k=='push'){tn('sine',140,35,.5,.5);nz(.4,300,.7,.3)}
+ else if(k=='throw'){nz(.5,1200,2,.2);tn('triangle',300,500,.5,.08)}
+ else if(k=='zap'){for(let i=0;i<7;i++)tn('sawtooth',200+Math.random()*700,100+Math.random()*500,.05,.12,i*.035)}
+ else if(k=='bz'){if(AC.currentTime-lastBz<.15)return;lastBz=AC.currentTime;tn('sawtooth',320,110,.14,.1)}
+ else if(k=='dash'){nz(.25,2500,.8,.25)}
+ else if(k=='buy'){tn('square',880,880,.07,.12);tn('square',1320,1320,.12,.12,.07)}
+ else if(k=='level'||k=='win'){[523,659,784,1047,1319].slice(0,k=='win'?5:4).forEach((f,i)=>tn('triangle',f,f,.25,.2,i*.09))}
+ else if(k=='hurt'){tn('sine',110,50,.25,.5);nz(.12,200,.8,.25)}
+ else if(k=='door'){tn('triangle',220,330,.2,.2)}
+ else if(k=='boss'){tn('sawtooth',90,45,1,.3)}
+ else if(k=='step'){nz(.05,300+Math.random()*120,1,.07)}}
+const wr=(n,f)=>{const o=window[n];window[n]=function(){return f(o,arguments)}};
+wr('swing',(o,a)=>{const b=St.sw;o();if(St.sw>b)sfx('swing')});
+wr('push',(o,a)=>{const b=St.fc;o();if(St.fc>b)sfx('push')});
+wr('thr',(o,a)=>{const b=St.tc;o();if(St.tc>b)sfx('throw')});
+wr('lgt',(o,a)=>{const b=St.lc;o();if(St.lc>b)sfx('zap')});
+wr('dash',(o,a)=>{const b=St.dash;o();if(St.dash>b)sfx('dash')});
+wr('buy',(o,a)=>{const b=cr;o();if(cr<b)sfx('buy')});
+wr('hit',(o,a)=>{const l=St.lv;o(a[0],a[1],a[2],a[3]);sfx('hit');if(St.lv>l)sfx('level')});
+wr('die',(o,a)=>{o();sfx('hurt')});
+wr('bossWin',(o,a)=>{o(a[0]);sfx('win')});
+wr('trial',(o,a)=>{const b=bs;o();if(bs>b)sfx('boss')});
+wr('enter',(o,a)=>{o();sfx('door')});wr('leave',(o,a)=>{o();sfx('door')});
+wr('ebolt',(o,a)=>{o(a[0],a[1],a[2],a[3],a[4],a[5]);sfx('bz')});
+// per-frame hook: minimap, footsteps, hurt sound, ambience, cantina music
+wr('thUpd',(o,a)=>{o(a[0]);mm();prog.tick(a[0]);
+ if(!AC&&[...(navigator.getGamepads?navigator.getGamepads():[])].some(g=>g&&g.buttons.some(b=>b.pressed)))aud();
+ if(!AC)return;
+ if(St.hp<lastHp-.5)sfx('hurt');lastHp=St.hp;
+ const sp=Math.floor(walkPh/Math.PI);if(sp!==lastStep){lastStep=sp;if(!prog.sn)sfx('step')}
+ if(ins!==lastIns){lastIns=ins;windG.gain.setTargetAtTime(ins?.004:.06,AC.currentTime,.4)}
+ if(ins&&!mute&&AC.currentTime>musT){const sc=[0,3,5,7,10,12,10,7,5,3],f=196*Math.pow(2,sc[musI%10]/12);tn('triangle',f,f,.2,.09);if(musI%4==0)tn('square',f/2,f/2,.25,.05);musI++;musT=AC.currentTime+.22}});
+
+/* ===== js/main.js ===== */
+// MAIN: keyboard/mouse/gamepad input, the game loop, and start-up. Loads last.
+addEventListener('keydown',e=>{if(shop){shopKey(e);return}if(e.code=='KeyF')swing();if(e.code=='KeyT')prog.open('tree');if(e.code=='KeyI')prog.open('inv');if(e.code=='KeyJ')prog.open('jr');if(e.code=='KeyC')prog.toggleSneak();if(e.code=='KeyP'||e.code=='Escape')openMenu();if(e.code=='KeyE')push();if(e.code=='KeyM'){mute=!mute;if(mg)mg.gain.value=mute?0:.5;say(mute?'Sound off':'Sound on',2)}if(e.code=='KeyR'||e.code=='Enter')use();if(e.code=='KeyQ')thr();if(e.code=='KeyZ')lgt();if(e.code=='KeyV')dash()});
+hud();
+loadPlayer();
+// input
+const K={};addEventListener('keydown',e=>K[e.code]=1);addEventListener('keyup',e=>K[e.code]=0);
+let cy=0,cpch=.45,drag=0,lx=0,ly=0;const dom=ren.domElement;
+dom.onpointerdown=e=>{drag=1;lx=e.clientX;ly=e.clientY};addEventListener('pointerup',()=>drag=0);
+addEventListener('pointermove',e=>{if(!drag)return;cy-=(e.clientX-lx)*.006;cpch=Math.max(.1,Math.min(1.2,cpch+(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY});
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ let mx=(K.KeyD?1:0)-(K.KeyA?1:0),mz=(K.KeyW?1:0)-(K.KeyS?1:0),jump=K.Space,spr=K.ShiftLeft||K.ShiftRight;
+ const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(x=>x);
+ if(gp){const dz=v=>Math.abs(v)<.2?0:v;mx+=dz(gp.axes[0]);mz-=dz(gp.axes[1]);cy-=dz(gp.axes[2])*2.5*dt;cpch=Math.max(.1,Math.min(1.2,cpch+dz(gp.axes[3])*1.5*dt));jump=jump||gp.buttons[0].pressed;spr=spr||gp.buttons[6].pressed||!!(gp.buttons[10]&&gp.buttons[10].pressed);const bb=gp.buttons.map(z=>z.pressed);if(bb[2]&&!pb[2])swing();if(bb[3]&&!pb[3])push();if(bb[5]&&!pb[5])use();if(!shop){if(bb[9]&&!pb[9])prog.open('tree');if(bb[14]&&!pb[14])prog.open('inv');if(bb[12]&&!pb[12])prog.open('jr');if(bb[8]&&!pb[8])prog.toggleSneak();if(bb[15]&&!pb[15])openMenu()}if(!shop){if(bb[4]&&!pb[4])thr();if(bb[7]&&!pb[7])lgt();if(bb[1]&&!pb[1])dash()}if(shop){if(bb[12]&&!pb[12])shopMove(-1);if(bb[13]&&!pb[13])shopMove(1);if(bb[0]&&!pb[0])buy();if(bb[1]&&!pb[1])closeShop()}pb=bb}
+ if(shop){mx=mz=0;jump=0}const m=Math.hypot(mx,mz),sprN=spr&&!prog.sn&&m>.05&&St.sta>0;St.spr=sprN;if(sprN)St.sta-=25*dt;else St.sta=Math.min(100,St.sta+15*dt*prog.stm());
+ if(m>.05){const k=Math.min(1,m),fx=-Math.sin(cy),fz=-Math.cos(cy),rx=Math.cos(cy),rz=-Math.sin(cy),dx=(fx*mz+rx*mx)/m,dz2=(fz*mz+rz*mx)/m,sp=(sprN?12:7)*k*(1+.1*GR.bt+bn('spd'))*prog.spdMul();
+  P.x+=dx*sp*dt;P.z+=dz2*sp*dt;const t=Math.atan2(dx,dz2);let d=t-P.f;d=Math.atan2(Math.sin(d),Math.cos(d));P.f+=d*Math.min(1,dt*10)}
+ if(St.dash>0){P.x+=Math.sin(P.f)*28*dt;P.z+=Math.cos(P.f)*28*dt;St.dash-=dt}
+ for(const c of COL){const dx=P.x-c.x,dz=P.z-c.z,d=Math.hypot(dx,dz);if(d<c.r+.5){P.x=c.x+dx/d*(c.r+.5);P.z=c.z+dz/d*(c.r+.5)}}
+ const rr=Math.hypot(P.x,P.z);if(ins){P.x=Math.max(-17.5,Math.min(17.5,P.x));P.z=Math.max(985.5,Math.min(1014.5,P.z))}else if(rr>300){P.x*=300/rr;P.z*=300/rr}
+ const gy=ins?0:H(P.x,P.z);if(P.y<=gy+.01&&jump&&P.vy<=0)P.vy=8;P.vy-=22*dt;P.y+=P.vy*dt;if(P.y<gy){P.y=gy;P.vy=0}
+ upd(dt);const mv=m>.05&&P.y<=gy+.05&&!shop;walkPh+=dt*(mv?(sprN?14:10):0);const bob=mv?Math.abs(Math.sin(walkPh))*.06:0;pl.position.set(P.x,P.y+bob,P.z);pl.rotation.y=P.f;pl.rotation.z=RG?0:(mv?Math.sin(walkPh)*.03:0);rigPose(dt,mv,sprN);
+ const cd=ins?5:9,tx=P.x,ty=P.y+1.6,tz=P.z;cam.position.set(tx+Math.sin(cy)*Math.cos(cpch)*cd,ty+Math.sin(cpch)*cd,tz+Math.cos(cy)*Math.cos(cpch)*cd);
+ if(ins){cam.position.x=Math.max(-17.3,Math.min(17.3,cam.position.x));cam.position.z=Math.max(985.7,Math.min(1014.3,cam.position.z))}cam.position.y=Math.max(cam.position.y,(ins?0:H(cam.position.x,cam.position.z))+1);if(ins)cam.position.y=Math.min(cam.position.y,5.4);cam.lookAt(tx,ty,tz);
+ sun.position.set(P.x+80,100,P.z+40);sun.target.position.set(P.x,0,P.z);
+ for(const s of suns){s.m.visible=!ins;s.m.position.copy(cam.position).add(s.v)}
+ const t=now/1000;for(const o of droids){o.d.position.set(o.cx+Math.cos(t*o.s+o.ph)*8,0,o.cz+Math.sin(t*o.s*1.3+o.ph)*8);o.d.rotation.y=-t*o.s}
+ document.getElementById('z').textContent=ins?'Mos Eisley Cantina':Math.hypot(P.x-RX,P.z-RZ)<40?'Jedi Ruins':rr<75?'Mos Eisley, Tatooine':'Dune Sea';
+ ren.render(S,cam);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ===== js/save.js ===== */
+// SAVE: autosaves to this browser (localStorage), loads on start, and the game menu (P / Esc / D-pad right).
+const SAVE_KEY='swrpg_save_v1';let noSave=false;
+function snap(){return {v:1,t:Date.now(),St:{hp:St.hp,xp:St.xp,lv:St.lv,k:St.k,sta:St.sta},cr,qi,qa,qc,bs:bs==2?2:0,rob,GR:Object.assign({},GR),
+ prog:{al:prog.al,sk:JSON.parse(JSON.stringify(prog.sk)),pk:Object.assign({},prog.pk),inv:Object.assign({},prog.inv),eq:Object.assign({},prog.eq),
+  comp:{juno:{inf:prog.comp.juno.inf,rec:prog.comp.juno.rec},kx:{inf:prog.comp.kx.inf,rec:prog.comp.kx.rec}}},
+ pos:ins?{x:-11.7,z:10.5}:{x:P.x,z:P.z},mute:mute?1:0}}
+function saveGame(msg){if(noSave)return false;try{localStorage.setItem(SAVE_KEY,JSON.stringify(snap()));if(msg)say('Game saved.',2);return true}catch(e){if(msg)say('Could not save: browser storage is blocked.',4);return false}}
+function readSave(){try{const d=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return d&&d.v===1?d:null}catch(e){return null}}
+function loadGame(msg){const d=readSave();if(!d){if(msg)say('No save found.',3);return false}
+ try{if(ins)leave();
+  St.hp=d.St.hp;St.xp=d.St.xp;St.lv=d.St.lv;St.k=d.St.k;St.sta=d.St.sta;cr=d.cr;qi=d.qi;qa=d.qa;qc=d.qc;bs=d.bs;rob=d.rob;Object.assign(GR,d.GR);prog.al=d.prog.al;
+  for(const k in prog.sk)Object.assign(prog.sk[k],d.prog.sk[k]);
+  for(const o of ['pk','inv','eq']){for(const k in prog[o])delete prog[o][k];Object.assign(prog[o],d.prog[o])}
+  P.x=d.pos.x;P.z=d.pos.z;P.y=H(P.x,P.z);
+  for(const k in prog.comp){const c=prog.comp[k],s=d.prog.comp[k];if(s){c.inf=s.inf;c.rec=s.rec;if(c.rec){c.x=P.x;c.z=P.z}else{c.x=c.hx;c.z=c.hz}}}
+  mute=d.mute?1:0;if(mg)mg.gain.value=mute?0:.5;prog.col();St.hp=Math.max(1,Math.min(St.hp,mhp()));hud();
+  if(msg)say('Game loaded.',3);return true}catch(e){say('That save could not be loaded.',4);return false}}
+function openMenu(){if(shop)return;const d=readSave(),t=d?new Date(d.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+ prog.choice('Game menu'+(t?' (last save '+t+')':''),[
+  {t:'Continue',f:()=>{}},{t:'Save now',f:()=>saveGame(1)},{t:'Load last save',f:()=>loadGame(1)},
+  {t:mute?'Turn sound on':'Turn sound off',f:()=>{mute=!mute;if(mg)mg.gain.value=mute?0:.5;say(mute?'Sound off':'Sound on',2)}},
+  {t:'Delete save and start over',f:()=>prog.choice('Delete your save and restart? This cannot be undone.',[{t:'Yes, delete it',f:()=>{noSave=true;try{localStorage.removeItem(SAVE_KEY)}catch(e){}location.reload()}},{t:'No, keep playing',f:()=>{}}])}])}
+setInterval(()=>{if(!shop)saveGame(0)},30000);
+addEventListener('pagehide',()=>saveGame(0));
+document.addEventListener&&document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')saveGame(0)});
+if(loadGame(0))say('Welcome back. Your game was loaded. (P = game menu)',5);
+
+</script></body></html>

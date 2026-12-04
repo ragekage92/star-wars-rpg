@@ -158,10 +158,12 @@ const LK=new THREE.Mesh(new THREE.RingGeometry(.9,1.1,24),new THREE.MeshBasicMat
 function nearestEnemy(r){let b=null,bd=r;for(const e of EN){if(e.dead)continue;const d=Math.hypot(e.x-P.x,e.z-P.z);if(d<bd){bd=d;b=e}}return b}
 function aim(r,pull){const e=nearestEnemy(r);if(!e)return null;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||1;P.f=Math.atan2(dx,dz);if(pull&&d>2.6){const s=Math.min(d-2.4,2.2);P.x+=dx/d*s;P.z+=dz/d*s}return e}
 function lockUpd(){if(shop||ins){LK.visible=false;return}const t=nearestEnemy(14);if(t){LK.visible=true;LK.position.set(t.x,H(t.x,t.z)+.15,t.z);LK.scale.setScalar(t.boss?2:1)}else LK.visible=false}
-function bolt(ax,ay,az,bx,by,bz){const g=new THREE.Group(),n=7,pts=[];for(let i=0;i<=n;i++){const t=i/n,j=(i==0||i==n)?0:.55;pts.push(new THREE.Vector3(ax+(bx-ax)*t+(Math.random()-.5)*j,ay+(by-ay)*t+(Math.random()-.5)*j,az+(bz-az)*t+(Math.random()-.5)*j))}
- const mat=new THREE.MeshBasicMaterial({color:0xd9b8ff}),Y=new THREE.Vector3(0,1,0);
- for(let i=0;i<n;i++){const a=pts[i],b=pts[i+1],d=b.clone().sub(a),L=d.length()||.01,m=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,L,5),mat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(Y,d.normalize());g.add(m)}
- S.add(g);FXL.push({l:g,t:.28})}
+function bolt(ax,ay,az,bx,by,bz){const g=new THREE.Group(),n=8,pts=[];for(let i=0;i<=n;i++){const t=i/n,j=(i==0||i==n)?0:.7;pts.push(new THREE.Vector3(ax+(bx-ax)*t+(Math.random()-.5)*j,ay+(by-ay)*t+(Math.random()-.5)*j,az+(bz-az)*t+(Math.random()-.5)*j))}
+ const core=new THREE.MeshBasicMaterial({color:0xf4eaff}),glow=new THREE.MeshBasicMaterial({color:0x9a6bff,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}),Y=new THREE.Vector3(0,1,0);
+ for(let i=0;i<n;i++){const a=pts[i],b=pts[i+1],d=b.clone().sub(a),L=d.length()||.01,q=d.normalize();
+  for(const [mt,r] of [[core,.13],[glow,.34]]){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,6),mt);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(Y,q);g.add(m)}}
+ S.add(g);FXL.push({l:g,t:.55})}
+
 // ---- combat feel: floating numbers, enemy alert icons ("?" suspicious, "!" spotted) ----
 function mkText(t,col,sc){const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');g.font='bold 44px sans-serif';g.textAlign='center';g.lineWidth=7;g.strokeStyle='rgba(0,0,0,.85)';g.strokeText(t,64,46);g.fillStyle=col;g.fillText(t,64,46);
  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false,fog:false}));s.scale.set(2*sc,sc,1);s.renderOrder=10;return s}
@@ -205,7 +207,7 @@ function upd(dt){
   e.g.position.set(e.x,H(e.x,e.z),e.z);e.g.rotation.y=Math.atan2(dx,dz)}
  hud()}
 function thr(){if(shop||ins||St.tc>0)return;St.tc=3*prog.cdm();aim(16);const m=new THREE.Group(),c=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1.4,8),new THREE.MeshBasicMaterial({color:0x66ccff}));c.rotation.z=1.57;m.add(c);S.add(m);TH={m,t:0,hit:new Set(),fx:Math.sin(P.f),fz:Math.cos(P.f)}}
-function lgt(){if(shop||ins||St.lc>0)return;St.lc=2.5*prog.cdm();
+function lgt(){if(shop||ins||St.lc>0)return;St.lc=2.5*prog.cdm();say('Force Lightning!',1);
  const first=aim(16),fx=Math.sin(P.f),fz=Math.cos(P.f),sy=P.y+1.4;
  if(!first){bolt(P.x+fx*.6,sy,P.z+fz*.6,P.x+fx*12,P.y+1.2,P.z+fz*12);return}
  const seen=new Set();let cur=first,px=P.x+fx*.6,py=sy,pz=P.z+fz*.6,dm=14+3*St.lv;
@@ -214,7 +216,7 @@ function lgt(){if(shop||ins||St.lc>0)return;St.lc=2.5*prog.cdm();
 function dash(){if(shop||ins||St.dash>0||St.sta<20)return;St.dash=.18;St.inv=.3;St.sta-=20}
 function thUpd(dt){lockUpd();alertUpd(dt);ftUpd(dt);if(TH){TH.t+=dt;if(TH.t>=1.2){S.remove(TH.m);TH=null}else{const d=12*Math.sin(Math.PI*TH.t/1.2),x=P.x+TH.fx*d,z=P.z+TH.fz*d;TH.m.position.set(x,P.y+1.2,z);TH.m.rotation.y+=dt*25;if(!TH.h2&&TH.t>.6){TH.h2=1;TH.hit.clear()}
   for(const e of [...EN]){if(!e.dead&&!TH.hit.has(e)&&Math.hypot(e.x-x,e.z-z)<2.2){TH.hit.add(e);hit(e,10+3*St.lv+4*GR.cry+bn('dmg'),3,'saber')}}}}
- for(let i=FXL.length-1;i>=0;i--){FXL[i].t-=dt;if(FXL[i].t<=0){S.remove(FXL[i].l);FXL.splice(i,1)}}}
+ for(let i=FXL.length-1;i>=0;i--){FXL[i].t-=dt;FXL[i].l.children.forEach(m=>{m.scale.x=m.scale.z=.7+Math.random()*.7});if(FXL[i].t<=0){S.remove(FXL[i].l);FXL.splice(i,1)}}}
 function hurtP(n){const h0=St.hp;if(St.inv<=0)St.hp-=prog.absorb(Math.max(1,n-2*GR.arm-bn('arm')));if(h0>St.hp){pNum(Math.round(h0-St.hp));shake(Math.min(.5,.12+n*.02),.2)}if(St.hp<=0)die()}
 function ring(x,z,col,mx){const m=new THREE.Mesh(new THREE.RingGeometry(.8,1,32),new THREE.MeshBasicMaterial({color:col,transparent:true,side:THREE.DoubleSide}));m.rotation.x=-1.57;m.position.set(x,(ins?0:H(x,z))+.3,z);S.add(m);rings.push({m,t:0,mx})}
 
@@ -325,15 +327,15 @@ const prog={ui:null,sel:0,rows:[],opts:[],title:'',sn:0,al:0,inv:{},eq:{},pk:{},
  shift(a){prog.al=Math.max(-100,Math.min(100,prog.al+a));prog.col();if(a)say((a>0?'Light side +':'Dark side +')+Math.abs(a),2)},
  col(){if(saber&&saber.material)saber.material.color.setHex(prog.al>=30?0x44ff88:prog.al<=-30?0xff3333:0x66ccff)},
  alText(){return prog.al>=30?'Light '+prog.al:prog.al<=-30?'Dark '+(-prog.al):'Neutral '+prog.al},
- hudTxt(){return (prog.sn?' \u00b7 Sneaking':'')+' \u00b7 '+prog.alText()},
+ hudTxt(){return (prog.sn?' \u00b7 Sneaking':'')+' \u00b7 '+prog.alText()+' \u00b7 Lightning '+(St.lc>0?St.lc.toFixed(1)+'s':'ready')},
  // ---- companions
  ap(j,k){for(const [id,d] of [['juno',j],['kx',k]]){const c=prog.comp[id];if(!c.rec||!d)continue;const v=d>0?d*(prog.pk.p3?1.5:1):d;c.inf=Math.max(-100,Math.min(100,Math.round(c.inf+v)));say(c.n+(d>0?' approves.':' disapproves.'),2.5)}},
  line(k){const c=prog.comp[k];return LINES[k][c.inf<0?0:c.inf<25?1:c.inf<60?2:3]},
  recruit(k){const c=prog.comp[k];c.rec=1;c.x=P.x;c.z=P.z;say(c.n+' joins you.',3);prog.xp('speech',5)},
  dismiss(k){const c=prog.comp[k];c.rec=0;c.x=c.hx;c.z=c.hz;say(c.n+' will wait in the Cantina.',3)},
- near(){if(!ins)return'';for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5)return'talk to '+c.n}return''},
- use(){if(!ins)return false;for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5){prog.choice(c.n+': "'+prog.line(k)+'"',[{t:'Join me',f:()=>prog.recruit(k)},{t:'Chat',f:()=>{say(c.n+': '+prog.line(k),5);prog.xp('speech',3)}},{t:'Not now',f:()=>{}}]);return true}}return false},
- compMenu(k){const c=prog.comp[k];if(!c.rec){say('Find '+c.n+' in the Cantina to recruit them.',3);return}prog.choice(c.n+' (influence '+c.inf+')',[{t:'Chat',f:()=>say(c.n+': '+prog.line(k),6)},{t:'Ask them to wait in the Cantina',f:()=>prog.dismiss(k)},{t:'Never mind',f:()=>{}}])},
+ near(){if(!ins){const o=cqNear();return o?o.prompt:''}for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5)return'talk to '+c.n}return''},
+ use(){if(!ins){const o=cqNear();if(o){o.go();return true}return false}for(const k in prog.comp){const c=prog.comp[k];if(!c.rec&&Math.hypot(P.x-c.hx,P.z-c.hz)<3.5){prog.choice(c.n+': "'+prog.line(k)+'"',[{t:'Join me',f:()=>prog.recruit(k)},{t:'Chat',f:()=>{say(c.n+': '+prog.line(k),5);prog.xp('speech',3)}},{t:'Not now',f:()=>{}}]);return true}}return false},
+ compMenu(k){const c=prog.comp[k];if(!c.rec){say('Find '+c.n+' in the Cantina to recruit them.',3);return}prog.choice(c.n+' (influence '+c.inf+')',[...prog.cqOpt(k),{t:'Chat',f:()=>say(c.n+': '+prog.line(k),6)},{t:'Ask them to wait in the Cantina',f:()=>prog.dismiss(k)},{t:'Never mind',f:()=>{}}])},
  // ---- choices that move alignment and influence
  reward(q){const m=1+(prog.pk.p2?.25:0);prog.xp('speech',15);prog.choice('"'+q.t+'" is done. The bartender owes you. How do you handle it?',[
   {t:'Take the agreed pay ('+Math.round(q.r*m)+' cr)',f:()=>{cr+=Math.round(q.r*m);prog.shift(4);prog.ap(3,-2)}},
@@ -360,7 +362,7 @@ const prog={ui:null,sel:0,rows:[],opts:[],title:'',sn:0,al:0,inv:{},eq:{},pk:{},
  afterHit(e,dm,sk){dmgNum(e,dm,sk,prog.sneakHit);if(sk&&sk!='comp')prog.xp(sk=='saber'?'saber':'force',4);if(prog.sneakHit){prog.sneakHit=0;prog.xp('sneak',12);say('Sneak attack!',2)}e.al=6;
   if(sk=='zap'&&prog.al<=-30)St.hp=Math.min(mhp(),St.hp+Math.round(dm*.3));if(sk=='push'&&prog.al>=30)St.hp=Math.min(mhp(),St.hp+3)},
  absorb(d){if(prog.sh>0){const t=Math.min(prog.sh,d);prog.sh-=t;return d-t}return d},
- onKill(e){if(e.boss||Math.random()>=.28)return;const r=Math.random(),rar=r<.55?0:r<.85?1:r<.97?2:3;let pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==rar&&ITEMS[k].c!==0);if(!pool.length)pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==0);const id=pool[Math.floor(Math.random()*pool.length)];prog.give(id);say('Found: '+ITEMS[id].n,3)},
+ onKill(e){if(e.qid){e.rt=1e9;prog.cqKilled(e);return}if(e.boss||Math.random()>=.28)return;const r=Math.random(),rar=r<.55?0:r<.85?1:r<.97?2:3;let pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==rar&&ITEMS[k].c!==0);if(!pool.length)pool=Object.keys(ITEMS).filter(k=>ITEMS[k].r==0);const id=pool[Math.floor(Math.random()*pool.length)];prog.give(id);say('Found: '+ITEMS[id].n,3)},
  // ---- items
  give(id,n){prog.inv[id]=(prog.inv[id]||0)+(n||1)},
  equip(id){const it=ITEMS[id];if(it.s=='u'){if(!(prog.inv[id]>0))return;prog.inv[id]--;it.use();say('Used '+it.n+'.',2)}else{prog.eq[it.s]=id;St.hp=Math.min(St.hp,mhp());say('Equipped '+it.n+'.',2)}prog.render()},
@@ -369,14 +371,14 @@ const prog={ui:null,sel:0,rows:[],opts:[],title:'',sn:0,al:0,inv:{},eq:{},pk:{},
  tick(dt){prog.sht-=dt;if(prog.sht<=0)prog.sh=0;prog.stim-=dt;
   if(prog.sn&&walkPh!==prog.wp&&EN.some(e=>!e.dead&&Math.hypot(e.x-P.x,e.z-P.z)<35))prog.xp('sneak',.6*dt*10);prog.wp=walkPh;
   for(const k in prog.comp){const c=prog.comp[k];if(!c.g)continue;
-   if(!c.rec){c.g.position.set(c.hx,0,c.hz);continue}
-   const sd=k=='juno'?-1.6:1.6,tx=P.x-Math.sin(P.f)*2.4+sd*Math.cos(P.f),tz=P.z-Math.cos(P.f)*2.4-sd*Math.sin(P.f);
+   if(c.lab)c.lab.visible=!c.rec;if(!c.rec){c.g.position.set(c.hx,0,c.hz);continue}
+   const sd=k=='juno'?-2.8:2.8,fx=-Math.sin(cy),fz=-Math.cos(cy),tx=P.x+fx*.8+sd*Math.cos(cy),tz=P.z+fz*.8-sd*Math.sin(cy);
    c.x+=(tx-c.x)*Math.min(1,dt*3.5);c.z+=(tz-c.z)*Math.min(1,dt*3.5);if(Math.hypot(c.x-P.x,c.z-P.z)>14){c.x=tx;c.z=tz}
    c.g.position.set(c.x,ins?0:H(c.x,c.z),c.z);c.g.rotation.y=P.f;
    c.cd-=dt;if(c.cd<=0&&!ins){let best=null,bd=18;for(const e of EN){if(e.dead)continue;const d=Math.hypot(e.x-c.x,e.z-c.z);if(d<bd){bd=d;best=e}}
-    if(best){c.cd=k=='kx'?1.1:1.5;const dx=best.x-c.x,dz=best.z-c.z,dd=Math.hypot(dx,dz)||1,n=(k=='kx'&&c.inf>=60)?2:1,dm=(k=='kx'&&c.inf>=25?10:6)+St.lv;
+    if(best){c.cd=(k=='kx'?1.1:1.5)*(k=='kx'&&prog.kxPath=='free'?.85:1);const dx=best.x-c.x,dz=best.z-c.z,dd=Math.hypot(dx,dz)||1,n=(k=='kx'&&c.inf>=60)?2:1,dm=(k=='kx'&&c.inf>=25?10:6)+St.lv+(k=='kx'?(prog.kxPath=='restore'?5:prog.kxPath=='free'?3:0):0);
      for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.22,6,6),new THREE.MeshBasicMaterial({color:c.bolt}));S.add(m);prog.cb.push({m,x:c.x,z:c.z,vx:dx/dd*22,vz:dz/dd*22,t:1.2+i*.0,dm,d:i*.12})}}}
-   if(k=='juno'&&c.inf>=25){c.hc-=dt;if(c.hc<=0&&St.hp<mhp()*.7){c.hc=20;St.hp=Math.min(mhp(),St.hp+15);say('Juno patches you up.',2)}}}
+   if(k=='juno'&&c.inf>=25){c.hc-=dt;if(c.hc<=0&&St.hp<mhp()*.7){c.hc=prog.cq.juno==2?12:20;St.hp=Math.min(mhp(),St.hp+(prog.cq.juno==2?25:15));say('Juno patches you up.',2)}}}
   for(let i=prog.cb.length-1;i>=0;i--){const b=prog.cb[i];if(b.d>0){b.d-=dt;continue}b.x+=b.vx*dt;b.z+=b.vz*dt;b.t-=dt;b.m.position.set(b.x,(ins?0:H(b.x,b.z))+1.2,b.z);
    for(const e of EN){if(!e.dead&&Math.hypot(e.x-b.x,e.z-b.z)<1.3){hit(e,b.dm,2,'comp');b.t=0;break}}
    if(b.t<=0){S.remove(b.m);prog.cb.splice(i,1)}}},
@@ -399,18 +401,58 @@ const prog={ui:null,sel:0,rows:[],opts:[],title:'',sn:0,al:0,inv:{},eq:{},pk:{},
    for(const id of ids){const it=ITEMS[id],on=prog.eq[it.s]==id;h+=row('<b style="color:'+RC[it.r]+'">'+it.n+'</b>'+(it.s=='u'?' x'+prog.inv[id]:'')+(on?' [Equipped]':'')+' '+small(it.d),()=>prog.equip(id))}}
   else if(prog.ui=='jr'){const q=QS[qi];h='<b>Journal</b> '+small('J or B to close')+'<br><br>Alignment: <b>'+prog.alText()+'</b><div style="position:relative;height:8px;margin:6px 0 10px;background:linear-gradient(90deg,#c33,#888,#4c8)"><div style="position:absolute;top:-3px;width:4px;height:14px;background:#fff;left:'+((prog.al+100)/2)+'%"></div></div>'+small('Dark: stronger lightning that drains life \u00b7 Light: stronger push that heals you. Saber color changes.')+'<br><br><b>Companions</b>';
    for(const k in prog.comp){const c=prog.comp[k];h+=row('<b>'+c.n+'</b> \u00b7 '+(c.rec?'With you':'In the Cantina')+' \u00b7 Influence '+c.inf,()=>prog.compMenu(k))}
-   h+='<br>'+small('Current quest: '+(q?(qa?q.t:'talk to the bartender'):'none'))}
+   h+='<br>'+small(prog.cqText())+'<br>'+small('Current quest: '+(q?(qa?q.t:'talk to the bartender'):'none'))}
   else if(prog.ui=='choice'){h='<b>'+prog.title+'</b><br><br>';prog.opts.forEach(o=>{h+=row(o.t,()=>prog.pick(o))})}
   prog.rows=rows;if(prog.sel>=rows.length)prog.sel=0;PG.innerHTML=h;
   const r=PG.children&&PG.querySelectorAll?PG.querySelectorAll('[onclick]')[prog.sel]:null;if(r&&r.scrollIntoView)r.scrollIntoView({block:'nearest'})}};
 // companions in the Cantina
 function mkComp(c,k){const g=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.45,1.4,8),M(c.col)),h=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),M(k=='kx'?0xaa2222:0xd9a37a));b.position.y=.75;h.position.y=1.7;g.add(b,h);S.add(g);
- label(c.n,0,3,0);const sp=S.children[S.children.length-1];g.add(sp);sp.position.set(0,3,0);c.g=g;g.position.set(c.hx,0,c.hz)}
+ label(c.n,0,3,0);const sp=S.children[S.children.length-1];g.add(sp);sp.scale.set(2.6,.65,1);sp.position.set(0,2.5,0);c.g=g;c.lab=sp;g.position.set(c.hx,0,c.hz)}
 for(const k in prog.comp)mkComp(prog.comp[k],k);
 // bonuses from equipped items (and Juno's friendship)
 function bn(k){let t=0;for(const s in prog.eq){const it=ITEMS[prog.eq[s]];if(it&&it.st&&it.st[k])t+=it.st[k]}return t}
 // the Trader sells gear too
 for(const id in ITEMS){const it=ITEMS[id];if(it.shop)SH.push({n:it.n,k:id,c:it.c,d:it.d,u:1,it:id})}
+
+/* ===== js/quests.js ===== */
+// COMPANION QUESTS: personal quests for Juno and KX-9 with KOTOR-style dialogue choices.
+Object.assign(ITEMS,{jun:{n:"Juno's Lucky Charm",s:'m',st:{xp:.1,disc:.1},c:0,r:2,d:'+10% skill XP, -10% shop prices'},kxm:{n:'Targeting Module',s:'g',st:{dmg:3,force:.1},c:0,r:3,d:'+3 damage, +10% Force power'}});
+prog.cq={juno:0,kx:0};prog.kxPath=null;prog.qo={};
+const CQD={juno:{thr:15,x:34,z:-20,name:'Rennik',prompt:'talk to Rennik'},kx:{thr:10,x:-110,z:60,name:'Wreckage',prompt:'search the wreckage'}};
+function cqInf(k,d){const c=prog.comp[k];c.inf=Math.max(-100,Math.min(100,c.inf+d));say(c.n+(d>0?' approves.':' disapproves.'),2.5)}
+function cqMk(k){const d=CQD[k],g=new THREE.Group();
+ if(k=='juno'){const b=new THREE.Mesh(new THREE.CylinderGeometry(.4,.5,1.5,8),M(0x8a2a2a)),h=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),M(0xc9a37a));b.position.y=.8;h.position.y=1.8;g.add(b,h)}
+ else{const b=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.2,1.6),M(0x3a3a40)),s=new THREE.Mesh(new THREE.SphereGeometry(.3,8,8),new THREE.MeshBasicMaterial({color:0x66ccff}));b.position.y=.6;b.rotation.y=.5;s.position.set(0,1.4,0);g.add(b,s)}
+ label(d.name,0,3,0);const sp=S.children[S.children.length-1];g.add(sp);sp.scale.set(3.4,.85,1);sp.position.set(0,2.8,0);g.position.set(d.x,H(d.x,d.z),d.z);S.add(g);prog.qo[k]={x:d.x,z:d.z,g}}
+function cqClear(k){const o=prog.qo[k];if(o){S.remove(o.g);delete prog.qo[k]}}
+prog.cqRestore=()=>{for(const k in CQD){cqClear(k);if(prog.cq[k]==1)cqMk(k)}};
+function mkQE(x,z,qid){const g=new THREE.Group(),bm=new THREE.MeshLambertMaterial({color:0x8a2a2a}),b=new THREE.Mesh(new THREE.CylinderGeometry(.5,.6,1.7,8),bm),h=new THREE.Mesh(new THREE.SphereGeometry(.36,10,8),M(0xc9a37a));b.position.y=.9;h.position.y=2;g.add(b,h);S.add(g);
+ const e={g,bm,x,z,hx:x,hz:z,hp:110,mh:110,cd:0,fl:0,kx:0,kz:0,dead:0,rt:0,gun:false,ch:0,lc:2,fc:2,cx:0,cz:0,qid};EN.push(e);return e}
+prog.cqOpt=k=>{const st=prog.cq[k],c=prog.comp[k],d=CQD[k];
+ if(st==0&&c.inf>=d.thr)return[{t:k=='juno'?'Ask about her past':'Ask about his memory core',f:()=>cqOffer(k)}];
+ if(st==1)return[{t:'Where was I going?',f:()=>say(k=='juno'?'Meet Rennik on the spaceport docks, near your ship (see the pink dot on the minimap).':'Search the crash site west of Mos Eisley (see the pink dot on the minimap).',6)}];return[]};
+prog.cqText=()=>['juno','kx'].map(k=>{const c=prog.comp[k],s=prog.cq[k];return c.n+': '+(s==2?'quest complete':s==1?(k=='juno'?'meet Rennik at the spaceport docks':'search the crash site west of town'):(c.rec&&c.inf>=CQD[k].thr?'wants to talk (open '+c.n+' in the Journal)':'recruit and befriend '+c.n+' to unlock'))}).join(' | ');
+function cqOffer(k){
+ if(k=='juno')prog.choice('Juno looks away. "I owe a man named Rennik 200 credits. He works the spaceport docks. I never wanted to drag you into it."',[{t:'"I will handle it."',f:()=>cqStart('juno')},{t:'"Tell me more first."',f:()=>say('Juno: Rennik lends to smugglers. When he is not paid in credits, he takes it in blood.',6)},{t:'Not now',f:()=>{}}]);
+ else prog.choice('KX-9: "Statement: my memory core was ejected in a crash west of Mos Eisley. It holds my original directive. I request retrieval."',[{t:'"I will find it."',f:()=>cqStart('kx')},{t:'"What is in the directive?"',f:()=>say('KX-9: Statement: I do not know. That is the purpose of retrieval.',6)},{t:'Not now',f:()=>{}}])}
+function cqStart(k){prog.cq[k]=1;cqMk(k);say(k=='juno'?'Quest: meet Rennik at the spaceport docks.':'Quest: search the crash site west of town.',5)}
+function cqNear(){for(const k in CQD){const o=prog.qo[k];if(o&&prog.cq[k]==1&&Math.hypot(P.x-o.x,P.z-o.z)<3.8)return{prompt:CQD[k].prompt,go:()=>k=='juno'?talkJuno():talkKx()}}return null}
+function talkJuno(){const sp=prog.sk.speech.lv;prog.choice('Rennik: "So the Jedi comes to settle Juno\u2019s account. 200 credits, or I take what she owes some other way."',[
+ {t:'Pay the 200 credits'+(cr<200?' (you do not have enough)':''),f:()=>{if(cr<200){say('You cannot afford it.',3);talkJuno();return}cr-=200;cqInf('juno',12);prog.shift(3);jDone()}},
+ {t:'[Speech 5] "Juno works for me now. Her debt is forgiven."'+(sp<5?' (needs Speech 5)':''),f:()=>{if(sp<5){say('Rennik laughs. You are not convincing enough yet (Speech 5).',4);talkJuno();return}prog.xp('speech',25);cqInf('juno',8);prog.shift(6);jDone()}},
+ {t:'Threaten him (Dark side)',f:()=>{prog.shift(-8);cr+=80;cqInf('juno',-4);cqInf('kx',6);jDone()}},
+ {t:'Ignite your saber and fight',f:()=>{cqClear('juno');mkQE(CQD.juno.x,CQD.juno.z,'juno');say('Rennik draws a blaster. Defeat him!',4)}}])}
+function jDone(){prog.cq.juno=2;cqClear('juno');prog.give('jun');say('Juno: "That debt is gone. I will not forget this." Found: Juno\u2019s Lucky Charm.',7)}
+prog.cqKilled=e=>{if(e.qid=='juno'){prog.shift(-2);cr+=150;cqInf('juno',5);jDone()}};
+function kxDone(m){prog.cq.kx=2;cqClear('kx');prog.give('kxm');say(m,7)}
+function talkKx(){const sp=prog.sk.speech.lv;prog.choice('You pry the memory core from the wreckage. KX-9 crackles in your ear: "Statement: the core is intact. Decision required."',[
+ {t:'Restore his full memory (Dark side)',f:()=>{prog.kxPath='restore';cqInf('kx',15);prog.shift(-6);kxDone('KX-9: Statement: I was built to hunt. I remember everything now. Found: Targeting Module.')}},
+ {t:'Purge the dangerous directive (Light side)',f:()=>{prog.kxPath='purge';cqInf('kx',5);cqInf('juno',6);prog.shift(8);kxDone('KX-9: Statement: I feel lighter. I will protect you. Found: Targeting Module.')}},
+ {t:'[Speech 5] "The choice is yours, KX-9."'+(sp<5?' (needs Speech 5)':''),f:()=>{if(sp<5){say('KX-9 does not follow your argument yet (Speech 5).',4);talkKx();return}prog.xp('speech',25);prog.kxPath='free';cqInf('kx',12);prog.shift(4);kxDone('KX-9: Statement: I choose to keep both halves of myself. Found: Targeting Module.')}},
+ {t:'Sell the core for 300 credits',f:()=>{prog.kxPath='sold';cr+=300;cqInf('kx',-15);prog.shift(-4);prog.cq.kx=2;cqClear('kx');say('You sell the core. KX-9 says nothing.',5)}}])}
+const _cqTick=prog.tick;prog.tick=dt=>{_cqTick(dt);
+ for(const k in CQD){const c=prog.comp[k];if(c.rec&&!c.hint&&prog.cq[k]==0&&c.inf>=CQD[k].thr){c.hint=1;say(c.n+' wants to talk. Open the Journal (J).',5)}}
+ const kx=prog.comp.kx;if(kx.rec&&prog.kxPath=='purge'){kx.sc=(kx.sc===undefined?10:kx.sc)-dt;if(kx.sc<=0){kx.sc=25;prog.sh=Math.max(prog.sh,15);prog.sht=15;say('KX-9 projects a shield.',2)}}};
 
 /* ===== js/minimap.js ===== */
 // MINIMAP: the rotating round map in the top-right corner.
@@ -424,6 +466,7 @@ function mm(){const c=75,s=.45;MX.clearRect(0,0,150,150);MX.save();MX.beginPath(
   q=pt(-20,18);MX.fillStyle='#ffd24a';MX.beginPath();MX.arc(q[0],q[1],4,0,6.283);MX.fill();
   q=pt(RX,RZ);MX.fillStyle='#66ccff';MX.beginPath();MX.moveTo(q[0],q[1]-5);MX.lineTo(q[0]+4,q[1]);MX.lineTo(q[0],q[1]+5);MX.lineTo(q[0]-4,q[1]);MX.fill();
   for(const e of EN){if(e.dead)continue;q=pt(e.x,e.z);MX.fillStyle=e.boss?'#c66cff':'#e04040';MX.beginPath();MX.arc(q[0],q[1],e.boss?4.5:2.5,0,6.283);MX.fill()}
+  for(const k in prog.qo){const o=prog.qo[k];q=pt(o.x,o.z);let vx=q[0]-c,vy=q[1]-c;const L=Math.hypot(vx,vy);if(L>c-10){vx*=(c-10)/L;vy*=(c-10)/L}MX.fillStyle='#ff66ff';MX.beginPath();MX.arc(c+vx,c+vy,4.5,0,6.283);MX.fill()}
   const a=P.f-cy;MX.fillStyle='#fff';MX.beginPath();MX.moveTo(c+Math.sin(a)*8,c+Math.cos(a)*8);MX.lineTo(c+Math.sin(a+2.5)*6,c+Math.cos(a+2.5)*6);MX.lineTo(c+Math.sin(a-2.5)*6,c+Math.cos(a-2.5)*6);MX.fill()}
  MX.restore();MX.strokeStyle='rgba(255,255,255,.55)';MX.lineWidth=2;MX.beginPath();MX.arc(c,c,c-2,0,6.283);MX.stroke()}
 
@@ -512,6 +555,7 @@ requestAnimationFrame(loop);
 const SAVE_KEY='swrpg_save_v1';let noSave=false;
 function snap(){return {v:1,t:Date.now(),St:{hp:St.hp,xp:St.xp,lv:St.lv,k:St.k,sta:St.sta},cr,qi,qa,qc,bs:bs==2?2:0,rob,GR:Object.assign({},GR),
  prog:{al:prog.al,sk:JSON.parse(JSON.stringify(prog.sk)),pk:Object.assign({},prog.pk),inv:Object.assign({},prog.inv),eq:Object.assign({},prog.eq),
+  cq:Object.assign({},prog.cq),kxPath:prog.kxPath,
   comp:{juno:{inf:prog.comp.juno.inf,rec:prog.comp.juno.rec},kx:{inf:prog.comp.kx.inf,rec:prog.comp.kx.rec}}},
  pos:ins?{x:-11.7,z:10.5}:{x:P.x,z:P.z},mute:mute?1:0}}
 function saveGame(msg){if(noSave)return false;try{localStorage.setItem(SAVE_KEY,JSON.stringify(snap()));if(msg)say('Game saved.',2);return true}catch(e){if(msg)say('Could not save: browser storage is blocked.',4);return false}}
@@ -523,6 +567,7 @@ function loadGame(msg){const d=readSave();if(!d){if(msg)say('No save found.',3);
   for(const o of ['pk','inv','eq']){for(const k in prog[o])delete prog[o][k];Object.assign(prog[o],d.prog[o])}
   P.x=d.pos.x;P.z=d.pos.z;P.y=H(P.x,P.z);
   for(const k in prog.comp){const c=prog.comp[k],s=d.prog.comp[k];if(s){c.inf=s.inf;c.rec=s.rec;if(c.rec){c.x=P.x;c.z=P.z}else{c.x=c.hx;c.z=c.hz}}}
+  if(d.prog.cq){Object.assign(prog.cq,d.prog.cq);prog.kxPath=d.prog.kxPath||null;prog.cqRestore()}
   mute=d.mute?1:0;if(mg)mg.gain.value=mute?0:.5;prog.col();St.hp=Math.max(1,Math.min(St.hp,mhp()));hud();
   if(msg)say('Game loaded.',3);return true}catch(e){say('That save could not be loaded.',4);return false}}
 function openMenu(){if(shop)return;const d=readSave(),t=d?new Date(d.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
